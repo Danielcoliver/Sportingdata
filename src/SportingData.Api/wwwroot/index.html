@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sportingdata</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="background-orb orb-one"></div>
+  <div class="background-orb orb-two"></div>
+
+  <main class="app-shell">
+    <section id="auth-view" class="auth-view">
+      <div class="auth-copy">
+        <div class="brand-pill">sportingdata</div>
+        <h1>Dados esportivos com uma interface bonita e pronta para uso</h1>
+        <p class="lead">
+          Faça login, importe dados reais, acompanhe entidades do sistema e use a API de forma visual.
+        </p>
+
+        <div class="feature-grid">
+          <article class="glass-card feature-card">
+            <span class="feature-tag">Autenticacao</span>
+            <h2>Login seguro</h2>
+            <p>JWT com credenciais protegidas e acesso rapido para administradores e analistas.</p>
+          </article>
+          <article class="glass-card feature-card">
+            <span class="feature-tag">Importacao</span>
+            <h2>Fonte real ou amostral</h2>
+            <p>Integre com TheSportsDB ou use dados controlados para demonstracao local.</p>
+          </article>
+          <article class="glass-card feature-card">
+            <span class="feature-tag">Operacao</span>
+            <h2>Consultas visuais</h2>
+            <p>Veja equipes, jogadores, partidas e metricas sem sair do navegador.</p>
+          </article>
+        </div>
+
+        <div class="quick-access glass-card">
+          <h3>Acesso inicial</h3>
+          <p>Conta seed administrativa:</p>
+          <code>admin@sportingdata.local / SportingData123!</code>
+        </div>
+      </div>
+
+      <div class="auth-panel glass-card">
+        <div class="auth-tabs">
+          <button type="button" class="tab-button is-active" data-auth-panel="login-panel">Entrar</button>
+          <button type="button" class="tab-button" data-auth-panel="register-panel">Criar conta</button>
+        </div>
+
+        <div id="login-panel" class="auth-panel-content is-active">
+          <h2>Entrar na plataforma</h2>
+          <p class="muted">Acesse o painel principal com seu token JWT.</p>
+          <form id="login-form" class="form-stack">
+            <label>
+              E-mail
+              <input type="email" id="login-email" value="admin@sportingdata.local" required>
+            </label>
+            <label>
+              Senha
+              <input type="password" id="login-password" value="SportingData123!" required>
+            </label>
+            <button type="submit" class="primary-button">Entrar</button>
+          </form>
+        </div>
+
+        <div id="register-panel" class="auth-panel-content">
+          <h2>Criar novo usuario</h2>
+          <p class="muted">Crie usuarios comuns para analise ou acompanhamento.</p>
+          <form id="register-form" class="form-stack">
+            <label>
+              Nome completo
+              <input type="text" id="register-name" placeholder="Ana Analyst" required>
+            </label>
+            <label>
+              E-mail
+              <input type="email" id="register-email" placeholder="ana@sportingdata.local" required>
+            </label>
+            <label>
+              Senha
+              <input type="password" id="register-password" placeholder="Minimo de 8 caracteres" required>
+            </label>
+            <label>
+              Perfil
+              <select id="register-role">
+                <option value="1">Analista</option>
+                <option value="2">Tecnico</option>
+                <option value="3">Diretoria</option>
+              </select>
+            </label>
+            <button type="submit" class="primary-button">Criar conta</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section id="workspace-view" class="workspace-view is-hidden">
+      <aside class="sidebar glass-card">
+        <div class="sidebar-brand">
+          <div class="brand-mark">SD</div>
+          <div>
+            <strong>sportingdata</strong>
+            <p>Painel de operacao</p>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button type="button" class="nav-button is-active" data-screen="dashboard-screen">Dashboard</button>
+          <button type="button" class="nav-button" data-screen="import-screen">Importacao</button>
+          <button type="button" class="nav-button" data-screen="explorer-screen">Explorador</button>
+          <button type="button" class="nav-button" data-screen="team-screen">Cadastro</button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <p class="sidebar-label">Sessao ativa</p>
+          <strong id="session-user">Nao autenticado</strong>
+          <small id="session-email">Sem usuario</small>
+          <button id="btn-logout" type="button" class="ghost-danger">Sair</button>
+        </div>
+      </aside>
+
+      <div class="workspace-content">
+        <header class="topbar glass-card">
+          <div>
+            <p class="topbar-kicker">frontend visual</p>
+            <h2 id="screen-title">Dashboard</h2>
+          </div>
+          <div class="topbar-actions">
+            <span class="session-badge" id="session-role">Sem perfil</span>
+            <code id="token-preview">Token indisponivel</code>
+          </div>
+        </header>
+
+        <section id="dashboard-screen" class="screen is-active">
+          <div class="hero-banner glass-card">
+            <div>
+              <p class="topbar-kicker">Visao geral</p>
+              <h3>Resumo da plataforma</h3>
+              <p class="muted">
+                Veja rapidamente o volume de dados importados e navegue para as acoes mais usadas.
+              </p>
+            </div>
+            <div class="hero-actions">
+              <button id="btn-refresh-dashboard" type="button" class="primary-button">Atualizar painel</button>
+              <button id="btn-open-import-screen" type="button" class="secondary-button">Abrir importacao</button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <article class="stat-card glass-card">
+              <span class="stat-label">Equipes</span>
+              <strong id="stat-teams">0</strong>
+            </article>
+            <article class="stat-card glass-card">
+              <span class="stat-label">Jogadores</span>
+              <strong id="stat-players">0</strong>
+            </article>
+            <article class="stat-card glass-card">
+              <span class="stat-label">Partidas</span>
+              <strong id="stat-matches">0</strong>
+            </article>
+            <article class="stat-card glass-card">
+              <span class="stat-label">Metricas</span>
+              <strong id="stat-metrics">0</strong>
+            </article>
+          </div>
+
+          <div class="content-grid">
+            <article class="glass-card info-card">
+              <h3>Fluxo recomendado</h3>
+              <ol class="nice-list">
+                <li>Entrar com um usuario autorizado.</li>
+                <li>Importar dados reais ou amostrais.</li>
+                <li>Explorar entidades no navegador.</li>
+                <li>Criar novos registros quando necessario.</li>
+              </ol>
+            </article>
+            <article class="glass-card info-card">
+              <h3>Saude da integracao</h3>
+              <p class="muted">Fonte externa configurada: TheSportsDB.</p>
+              <p class="muted">Fallback amostral disponivel quando a fonte real nao responder.</p>
+            </article>
+          </div>
+        </section>
+
+        <section id="import-screen" class="screen">
+          <div class="content-grid">
+            <article class="glass-card action-card">
+              <span class="feature-tag">Importacao local</span>
+              <h3>Dados amostrais</h3>
+              <p class="muted">Carrega um conjunto previsivel para demonstracoes e testes locais.</p>
+              <button id="btn-import-sample" type="button" class="primary-button">Importar dados amostrais</button>
+            </article>
+
+            <article class="glass-card action-card">
+              <span class="feature-tag">Importacao real</span>
+              <h3>TheSportsDB</h3>
+              <p class="muted">Busca equipes, jogadores e ultimos eventos com base na configuracao do backend.</p>
+              <button id="btn-import-real" type="button" class="secondary-button">Importar dados reais</button>
+            </article>
+          </div>
+
+          <article class="glass-card provider-card">
+            <h3>Configuracao atual</h3>
+            <div class="provider-grid">
+              <div><span>Liga</span><strong>English Premier League</strong></div>
+              <div><span>Pais</span><strong>England</strong></div>
+              <div><span>Esporte</span><strong>Soccer</strong></div>
+              <div><span>Origem</span><strong>TheSportsDB</strong></div>
+            </div>
+          </article>
+        </section>
+
+        <section id="explorer-screen" class="screen">
+          <div class="glass-card toolbar-card">
+            <div class="toolbar-header">
+              <div>
+                <h3>Explorador de dados</h3>
+                <p class="muted">Carregue entidades da API e visualize em formato amigavel.</p>
+              </div>
+              <div class="toolbar-actions">
+                <button id="btn-load-teams" type="button" class="primary-button">Equipes</button>
+                <button id="btn-load-players" type="button" class="secondary-button">Jogadores</button>
+                <button id="btn-load-matches" type="button" class="secondary-button">Partidas</button>
+                <button id="btn-load-metrics" type="button" class="secondary-button">Metricas</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-card data-card">
+            <div class="data-card-header">
+              <h3 id="data-view-title">Nenhuma colecao carregada</h3>
+              <span id="data-view-count" class="session-badge">0 itens</span>
+            </div>
+            <div id="data-renderer" class="data-renderer empty-state">
+              Carregue uma colecao para visualizar os registros da API.
+            </div>
+          </div>
+        </section>
+
+        <section id="team-screen" class="screen">
+          <div class="content-grid">
+            <article class="glass-card form-card">
+              <h3>Cadastrar equipe</h3>
+              <p class="muted">Adicione novas equipes ao sistema pela propria interface.</p>
+              <form id="team-form" class="form-stack">
+                <label>
+                  Nome da equipe
+                  <input type="text" id="team-name" placeholder="Lions FC" required>
+                </label>
+                <label>
+                  Sigla
+                  <input type="text" id="team-short-code" placeholder="LIO" maxlength="10" required>
+                </label>
+                <label>
+                  Pais
+                  <input type="text" id="team-country" placeholder="Brazil" required>
+                </label>
+                <label>
+                  Tecnico
+                  <input type="text" id="team-coach" placeholder="Marcos Silva" required>
+                </label>
+                <button type="submit" class="primary-button">Salvar equipe</button>
+              </form>
+            </article>
+
+            <article class="glass-card tips-card">
+              <h3>Dicas de preenchimento</h3>
+              <ul class="nice-list unordered">
+                <li>Use siglas curtas e unicas.</li>
+                <li>Prefira nomes oficiais das equipes.</li>
+                <li>Depois do cadastro, consulte em Explorador.</li>
+                <li>Partidas duplicadas serao bloqueadas pela API.</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <section class="bottom-grid">
+          <article class="glass-card status-card">
+            <div class="data-card-header">
+              <h3>Status da aplicacao</h3>
+              <span class="session-badge">Tempo real</span>
+            </div>
+            <p id="status" class="status">Pronto para uso.</p>
+          </article>
+
+          <article class="glass-card response-card">
+            <div class="data-card-header">
+              <h3>Resposta da API</h3>
+              <span class="session-badge">JSON</span>
+            </div>
+            <pre id="response-output">Nenhuma requisicao executada ainda.</pre>
+          </article>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

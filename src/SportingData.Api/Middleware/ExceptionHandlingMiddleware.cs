@@ -1,0 +1,44 @@
+using System.Net;
+using System.Text.Json;
+using SportingData.Application.Common;
+
+namespace SportingData.Api.Middleware;
+
+public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Unhandled exception processing request {Path}", context.Request.Path);
+            await HandleExceptionAsync(context, exception);
+        }
+    }
+
+    private static async Task HandleExceptionAsync(HttpContext context, Exception exception)
+    {
+        var statusCode = exception switch
+        {
+            NotFoundException => HttpStatusCode.NotFound,
+            ConflictException => HttpStatusCode.Conflict,
+            ForbiddenException => HttpStatusCode.Unauthorized,
+            _ => HttpStatusCode.InternalServerError
+        };
+
+        var payload = new
+        {
+            title = exception.GetType().Name,
+            status = (int)statusCode,
+            detail = exception.Message,
+            traceId = context.TraceIdentifier
+        };
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = (int)statusCode;
+        await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+    }
+}
