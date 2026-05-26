@@ -1,12 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SportingData.Api.Security;
 using SportingData.Application.Abstractions;
 using SportingData.Application.Models;
 
 namespace SportingData.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = AppPolicies.AuthenticatedUser)]
 [Route("api/teams")]
 public sealed class TeamsController(ITeamService teamService) : ControllerBase
 {
@@ -21,6 +22,7 @@ public sealed class TeamsController(ITeamService teamService) : ControllerBase
         => Ok(await teamService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(TeamResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<TeamResponse>> Create([FromBody] TeamRequest request, CancellationToken cancellationToken)
     {
@@ -29,11 +31,13 @@ public sealed class TeamsController(ITeamService teamService) : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(TeamResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<TeamResponse>> Update(Guid id, [FromBody] TeamRequest request, CancellationToken cancellationToken)
         => Ok(await teamService.UpdateAsync(id, request, cancellationToken));
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -43,7 +47,7 @@ public sealed class TeamsController(ITeamService teamService) : ControllerBase
 }
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = AppPolicies.AuthenticatedUser)]
 [Route("api/players")]
 public sealed class PlayersController(IPlayerService playerService) : ControllerBase
 {
@@ -58,6 +62,7 @@ public sealed class PlayersController(IPlayerService playerService) : Controller
         => Ok(await playerService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(PlayerResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<PlayerResponse>> Create([FromBody] PlayerRequest request, CancellationToken cancellationToken)
     {
@@ -66,11 +71,13 @@ public sealed class PlayersController(IPlayerService playerService) : Controller
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(PlayerResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<PlayerResponse>> Update(Guid id, [FromBody] PlayerRequest request, CancellationToken cancellationToken)
         => Ok(await playerService.UpdateAsync(id, request, cancellationToken));
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -80,7 +87,7 @@ public sealed class PlayersController(IPlayerService playerService) : Controller
 }
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = AppPolicies.AuthenticatedUser)]
 [Route("api/matches")]
 public sealed class MatchesController(IMatchService matchService) : ControllerBase
 {
@@ -108,6 +115,7 @@ public sealed class MatchesController(IMatchService matchService) : ControllerBa
         => Ok(await matchService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(MatchResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<MatchResponse>> Create([FromBody] MatchRequest request, CancellationToken cancellationToken)
     {
@@ -116,11 +124,13 @@ public sealed class MatchesController(IMatchService matchService) : ControllerBa
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(MatchResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MatchResponse>> Update(Guid id, [FromBody] MatchRequest request, CancellationToken cancellationToken)
         => Ok(await matchService.UpdateAsync(id, request, cancellationToken));
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -130,7 +140,7 @@ public sealed class MatchesController(IMatchService matchService) : ControllerBa
 }
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = AppPolicies.AuthenticatedUser)]
 [Route("api/metrics")]
 public sealed class MetricsController(IMetricService metricService) : ControllerBase
 {
@@ -160,6 +170,7 @@ public sealed class MetricsController(IMetricService metricService) : Controller
         => Ok(await metricService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(MetricResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<MetricResponse>> Create([FromBody] MetricRequest request, CancellationToken cancellationToken)
     {
@@ -168,11 +179,13 @@ public sealed class MetricsController(IMetricService metricService) : Controller
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(typeof(MetricResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MetricResponse>> Update(Guid id, [FromBody] MetricRequest request, CancellationToken cancellationToken)
         => Ok(await metricService.UpdateAsync(id, request, cancellationToken));
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AppPolicies.AdministratorOnly)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -182,7 +195,7 @@ public sealed class MetricsController(IMetricService metricService) : Controller
 }
 
 [ApiController]
-[Authorize(Roles = "Administrator,Analyst")]
+[Authorize(Policy = AppPolicies.AdministratorOnly)]
 [Route("api/imports")]
 public sealed class ImportsController(IImportService importService) : ControllerBase
 {

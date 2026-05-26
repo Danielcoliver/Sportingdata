@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SportingData.Api.Middleware;
+using SportingData.Api.Security;
 using SportingData.Application;
 using SportingData.Infrastructure;
 using SportingData.Infrastructure.Persistence;
@@ -36,7 +37,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(AppPolicies.AuthenticatedUser, policy =>
+    {
+        policy.RequireAuthenticatedUser();
+    });
+
+    options.AddPolicy(AppPolicies.AdministratorOnly, policy =>
+    {
+        policy.RequireRole(AppRoles.Administrator);
+    });
+});
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -102,6 +114,13 @@ using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<SportingDataDbContext>();
     await dbContext.Database.EnsureCreatedAsync();
+    if (dbContext.Database.IsNpgsql())
+    {
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE teams
+            ADD COLUMN IF NOT EXISTS "CrestUrl" character varying(512);
+            """);
+    }
 
     var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
     await seeder.SeedAsync();

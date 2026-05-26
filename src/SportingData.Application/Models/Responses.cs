@@ -18,6 +18,7 @@ public sealed class TeamResponse
     public string ShortCode { get; set; } = string.Empty;
     public string Country { get; set; } = string.Empty;
     public string CoachName { get; set; } = string.Empty;
+    public string? CrestUrl { get; set; }
 }
 
 public sealed class PlayerResponse
@@ -80,6 +81,7 @@ public sealed class TeamSeed
     public string ShortCode { get; set; } = string.Empty;
     public string Country { get; set; } = string.Empty;
     public string CoachName { get; set; } = string.Empty;
+    public string? CrestUrl { get; set; }
 }
 
 public sealed class PlayerSeed

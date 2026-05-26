@@ -34,6 +34,7 @@ public sealed class SportingDataDbContext(DbContextOptions<SportingDataDbContext
             entity.Property(x => x.ShortCode).HasMaxLength(10).IsRequired();
             entity.Property(x => x.Country).HasMaxLength(80).IsRequired();
             entity.Property(x => x.CoachName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.CrestUrl).HasMaxLength(512);
             entity.HasIndex(x => x.Name).IsUnique();
             entity.HasIndex(x => x.ShortCode).IsUnique();
             entity.HasQueryFilter(x => !x.IsArchived);

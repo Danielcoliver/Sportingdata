@@ -7,3 +7,5 @@ TestResults/
 *.suo
 *.db
 *.log
+.tmpobj/
+stitch_sportingdata_management_platform/

@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\SportingData.Api\SportingData.Api.csproj" />
     <ProjectReference Include="..\..\src\SportingData.Application\SportingData.Application.csproj" />
     <ProjectReference Include="..\..\src\SportingData.Domain\SportingData.Domain.csproj" />
     <ProjectReference Include="..\..\src\SportingData.Infrastructure\SportingData.Infrastructure.csproj" />

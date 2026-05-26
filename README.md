@@ -34,7 +34,7 @@ The solution follows a clean architecture-inspired structure:
 - Match filtering by team and date.
 - Metrics filtering by player, team, match and metric name.
 - Import endpoint for external sports data with sample payload fallback.
-- Real import integration with TheSportsDB.
+- Real match import using the official `football-data.org` competition endpoints.
 - Soft-delete style archival to preserve historical data.
 - Global exception handling with standardized JSON errors.
 - Swagger documentation with Bearer authentication support.
@@ -92,19 +92,39 @@ Self-registration does not allow creating new `Administrator` accounts.
 - `POST /api/imports/sample`
 - `POST /api/imports/real`
 
-## Real sports import
-The real import mode uses TheSportsDB and is configured in `src/SportingData.Api/appsettings.json`.
+## Real football import
+The real import mode now uses the official `football-data.org` v4 competition endpoints. It is configured in `src/SportingData.Api/appsettings.json`.
 
 Important fields:
 - `ExternalProvider.Provider`
 - `ExternalProvider.BaseUrl`
-- `ExternalProvider.League`
-- `ExternalProvider.Country`
-- `ExternalProvider.Sport`
-- `ExternalProvider.MaxTeams`
-- `ExternalProvider.MaxPlayersPerTeam`
+- `ExternalProvider.ApiToken`
+- `ExternalProvider.CompetitionCode`
+- `ExternalProvider.Season`
+- `ExternalProvider.WindowPastDays`
+- `ExternalProvider.WindowFutureDays`
+- `ExternalProvider.MaxMatches`
 
-If the external provider fails and `FallbackToSampleDataOnError` is `true`, the backend falls back to the internal sample dataset.
+Example:
+
+```json
+"ExternalProvider": {
+  "FallbackToSampleDataOnError": false,
+  "Provider": "FootballData",
+  "BaseUrl": "https://api.football-data.org/v4/",
+  "ApiToken": "YOUR_TOKEN_HERE",
+  "CompetitionCode": "PL",
+  "Season": 2025,
+  "LeagueName": "Premier League",
+  "WindowPastDays": 90,
+  "WindowFutureDays": 90,
+  "MaxMatches": 500
+}
+```
+
+With this setup, the backend calls the documented competition subresources for teams, standings and matches, using the configured season plus the requested date window.
+
+If the provider fails and `FallbackToSampleDataOnError` is `true`, the backend falls back to the internal sample dataset.
 
 ## Frontend usage
 The browser frontend lets you:
@@ -142,4 +162,4 @@ The test suite covers at least 5 automated cases, including:
 
 ## Notes
 - Historical records are preserved via archival instead of hard deletion.
-- The import service supports a sample dataset by default and can be adapted to a real provider later.
+- The free `football-data.org` tier is limited to `10 calls/minute` and delayed competition data.

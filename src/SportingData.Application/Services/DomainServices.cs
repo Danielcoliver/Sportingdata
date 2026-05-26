@@ -36,7 +36,8 @@ public sealed class TeamService(
             Name = request.Name.Trim(),
             ShortCode = request.ShortCode.Trim().ToUpperInvariant(),
             Country = request.Country.Trim(),
-            CoachName = request.CoachName.Trim()
+            CoachName = request.CoachName.Trim(),
+            CrestUrl = null
         };
 
         await teamRepository.AddAsync(team, cancellationToken);
@@ -80,7 +81,8 @@ public sealed class TeamService(
         Name = team.Name,
         ShortCode = team.ShortCode,
         Country = team.Country,
-        CoachName = team.CoachName
+        CoachName = team.CoachName,
+        CrestUrl = team.CrestUrl
     };
 }
 
@@ -416,6 +418,15 @@ public sealed class ImportService(
     public async Task<ImportSummaryResponse> ImportAsync(bool useSampleData, CancellationToken cancellationToken = default)
     {
         var payload = await externalSportsDataService.FetchAsync(useSampleData, cancellationToken);
+        if (payload.Teams.Count == 0 &&
+            payload.Players.Count == 0 &&
+            payload.Matches.Count == 0 &&
+            payload.Metrics.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "The configured external provider returned no data. Check the API settings or run the sample import.");
+        }
+
         var summary = new ImportSummaryResponse();
 
         var teams = await teamRepository.GetAllAsync(cancellationToken);
@@ -423,8 +434,15 @@ public sealed class ImportService(
 
         foreach (var teamSeed in payload.Teams)
         {
-            if (teamsByCode.ContainsKey(teamSeed.ShortCode))
+            if (teamsByCode.TryGetValue(teamSeed.ShortCode, out var existingTeam))
             {
+                if (!string.IsNullOrWhiteSpace(teamSeed.CrestUrl) &&
+                    !string.Equals(existingTeam.CrestUrl, teamSeed.CrestUrl.Trim(), StringComparison.Ordinal))
+                {
+                    existingTeam.CrestUrl = teamSeed.CrestUrl.Trim();
+                    existingTeam.UpdatedAtUtc = DateTime.UtcNow;
+                }
+
                 continue;
             }
 
@@ -433,7 +451,8 @@ public sealed class ImportService(
                 Name = teamSeed.Name.Trim(),
                 ShortCode = teamSeed.ShortCode.Trim().ToUpperInvariant(),
                 Country = teamSeed.Country.Trim(),
-                CoachName = teamSeed.CoachName.Trim()
+                CoachName = teamSeed.CoachName.Trim(),
+                CrestUrl = string.IsNullOrWhiteSpace(teamSeed.CrestUrl) ? null : teamSeed.CrestUrl.Trim()
             };
 
             await teamRepository.AddAsync(team, cancellationToken);
@@ -506,6 +525,25 @@ public sealed class ImportService(
         var players = await playerRepository.GetAllAsync(null, cancellationToken);
         var playersByName = players.GroupBy(p => p.FullName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var existingMetrics = await metricRepository.GetAllAsync(new MetricFilter(), cancellationToken);
+        var metricsByImportKey = new Dictionary<string, Metric>(StringComparer.OrdinalIgnoreCase);
+        foreach (var metricGroup in existingMetrics.GroupBy(
+                     metric => BuildImportMetricKey(metric.Name, metric.Unit, metric.Scope, metric.TeamId, metric.PlayerId, metric.MatchId),
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            var primaryMetric = metricGroup
+                .OrderByDescending(metric => metric.RecordedAtUtc)
+                .ThenByDescending(metric => metric.CreatedAtUtc)
+                .First();
+
+            metricsByImportKey[metricGroup.Key] = primaryMetric;
+
+            foreach (var duplicateMetric in metricGroup.Skip(1))
+            {
+                duplicateMetric.IsArchived = true;
+                duplicateMetric.UpdatedAtUtc = DateTime.UtcNow;
+            }
+        }
 
         foreach (var metricSeed in payload.Metrics)
         {
@@ -524,16 +562,34 @@ public sealed class ImportService(
                 playerId = metricPlayer.Id;
             }
 
-            await metricRepository.AddAsync(new Metric
+            var metricName = metricSeed.Name.Trim();
+            var metricUnit = metricSeed.Unit.Trim();
+            var importKey = BuildImportMetricKey(metricName, metricUnit, metricSeed.Scope, teamId, playerId, null);
+
+            if (metricsByImportKey.TryGetValue(importKey, out var existingMetric))
             {
-                Name = metricSeed.Name.Trim(),
+                existingMetric.Value = metricSeed.Value;
+                existingMetric.Unit = metricUnit;
+                existingMetric.TeamId = teamId;
+                existingMetric.PlayerId = playerId;
+                existingMetric.RecordedAtUtc = metricSeed.RecordedAtUtc;
+                existingMetric.UpdatedAtUtc = DateTime.UtcNow;
+                continue;
+            }
+
+            var metric = new Metric
+            {
+                Name = metricName,
                 Value = metricSeed.Value,
-                Unit = metricSeed.Unit.Trim(),
+                Unit = metricUnit,
                 Scope = metricSeed.Scope,
                 TeamId = teamId,
                 PlayerId = playerId,
                 RecordedAtUtc = metricSeed.RecordedAtUtc
-            }, cancellationToken);
+            };
+
+            await metricRepository.AddAsync(metric, cancellationToken);
+            metricsByImportKey[importKey] = metric;
 
             summary.MetricsImported++;
         }
@@ -541,4 +597,20 @@ public sealed class ImportService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return summary;
     }
+
+    private static string BuildImportMetricKey(
+        string name,
+        string unit,
+        MetricScope scope,
+        Guid? teamId,
+        Guid? playerId,
+        Guid? matchId)
+        => string.Join(
+            '|',
+            name.Trim().ToUpperInvariant(),
+            unit.Trim().ToUpperInvariant(),
+            ((int)scope).ToString(),
+            teamId?.ToString() ?? string.Empty,
+            playerId?.ToString() ?? string.Empty,
+            matchId?.ToString() ?? string.Empty);
 }

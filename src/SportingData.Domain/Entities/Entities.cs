@@ -17,6 +17,7 @@ public class Team : AuditableEntity
     public string ShortCode { get; set; } = string.Empty;
     public string Country { get; set; } = string.Empty;
     public string CoachName { get; set; } = string.Empty;
+    public string? CrestUrl { get; set; }
     public ICollection<Player> Players { get; set; } = new List<Player>();
     public ICollection<Match> HomeMatches { get; set; } = new List<Match>();
     public ICollection<Match> AwayMatches { get; set; } = new List<Match>();

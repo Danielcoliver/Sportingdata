@@ -50,16 +50,25 @@ Use this when you want predictable local data without relying on an external pro
 ### Real import
 Click `Import real sports data`.
 
-This uses TheSportsDB according to the configuration in `src/SportingData.Api/appsettings.json`.
+This uses the official `football-data.org` v4 competition endpoints according to the configuration in `src/SportingData.Api/appsettings.json`.
 
 Default configuration:
-- league: `English Premier League`
-- country: `England`
-- sport: `Soccer`
-- max teams: `4`
-- max players per team: `5`
+- provider: `FootballData`
+- base URL: `https://api.football-data.org/v4/`
+- competition code: `PL`
+- season: `2025`
+- window past: `90 days`
+- window future: `90 days`
+- max matches: `500`
 
-If you want another league, change the `ExternalProvider` values and restart the API.
+The backend reads:
+- competition teams
+- competition standings
+- competition matches filtered by season and date range
+
+This keeps the import compatible with the free plan and avoids day-by-day scraping loops.
+
+If you want another supported competition, change `CompetitionCode`, keep a valid `Season`, restart the API and run the import again.
 
 ## 6. Query data
 After importing or creating records, use:
@@ -101,3 +110,4 @@ dotnet test
 - Public registration does not allow creating administrator accounts.
 - Deletes are logical archives, preserving historical data.
 - If the real provider is unavailable and fallback is enabled, sample data is used instead.
+- The free plan of `football-data.org` allows `10 calls/minute` and provides delayed competition data.
