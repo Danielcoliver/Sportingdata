@@ -1,7 +1,7 @@
 # SRS - sportingdata
 
 ## 1. Visao geral
-Este documento descreve os requisitos funcionais e nao funcionais do sistema `sportingdata`, backend de analise esportiva construido para servir um futuro frontend de login e consultas.
+Este documento descreve os requisitos funcionais e nao funcionais do sistema `sportingdata`, API de analise esportiva com uma interface web local para demonstracao.
 
 ## 2. Escopo funcional
 O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das principais entidades do dominio esportivo, filtros de consulta, importacao inicial de dados e documentacao de API.
@@ -17,8 +17,12 @@ O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das pr
 - `RF08`: permitir filtrar partidas por time e intervalo de datas.
 - `RF09`: permitir filtrar metricas por jogador, time, partida e nome.
 - `RF10`: permitir importar dados esportivos de fonte externa configuravel ou carga padrao.
-- `RF11`: expor documentacao Swagger com endpoints, modelos e autenticacao Bearer.
-- `RF12`: retornar erros padronizados quando houver validacao, conflito, autenticacao invalida ou recurso inexistente.
+- `RF11`: importar treinador e elenco quando fornecidos pela resposta de equipes da fonte externa.
+- `RF12`: expor documentacao Swagger com endpoints, modelos e autenticacao Bearer.
+- `RF13`: retornar erros padronizados quando houver validacao, conflito, autenticacao invalida ou recurso inexistente.
+- `RF14`: permitir registrar partidas agendadas sem placar e exigir os dois placares quando houver resultado.
+- `RF15`: garantir que cada metrica referencie apenas o jogador, equipe ou partida correspondente ao seu escopo.
+- `RF16`: permitir que o administrador selecione competicao e temporada a cada importacao real, sem reiniciar a API.
 
 ## 4. Requisitos nao funcionais
 - `RNF01`: o backend deve ser desenvolvido em `C#` com `.NET 8`.
@@ -30,6 +34,10 @@ O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das pr
 - `RNF07`: a API deve ser de facil entendimento e estar documentada.
 - `RNF08`: o codigo deve seguir boas praticas de Clean Code e nomes consistentes.
 - `RNF09`: o sistema deve possuir pelo menos 5 testes automatizados.
+- `RNF10`: alteracoes de schema devem ser controladas por migrations do Entity Framework Core.
+- `RNF11`: uma importacao deve ser persistida de forma atomica.
+- `RNF12`: respostas externas bem-sucedidas devem ser reutilizadas por cache PostgreSQL configuravel.
+- `RNF13`: chamadas externas devem ser serializadas e respeitar intervalo minimo configuravel.
 
 ## 5. Regras de rastreabilidade
 | BRD | SRS relacionado |
@@ -51,5 +59,7 @@ O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das pr
 - `Metric`: armazena indicadores de jogador, equipe ou partida.
 
 ## 7. Restricoes
-- O frontend nao faz parte desta entrega.
-- A importacao externa pode operar com payload padrao enquanto a fonte definitiva nao e conectada.
+- O frontend e uma interface demonstrativa sem framework e sem persistencia de historico de importacao.
+- A importacao e disparada manualmente; nao existe agendamento automatico nesta entrega.
+- O armazenamento de JWT no navegador e aceito apenas para a demonstracao academica local.
+- Comparacoes dedicadas entre jogadores e equipes permanecem fora desta entrega.

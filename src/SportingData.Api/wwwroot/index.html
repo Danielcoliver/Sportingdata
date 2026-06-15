@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html class="dark" lang="pt-BR">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,53 +11,53 @@
       theme: {
         extend: {
           colors: {
-            "secondary-container": "#00b954",
-            "on-secondary-fixed-variant": "#005321",
-            "surface-container-high": "#1b2b3f",
-            "error-container": "#93000a",
-            secondary: "#4ae176",
-            "on-error": "#690005",
-            "primary-fixed-dim": "#bec6e0",
-            "on-primary-container": "#798098",
-            "on-primary-fixed": "#131b2e",
+            "secondary-container": "#dff4e8",
+            "on-secondary-fixed-variant": "#0e6c3d",
+            "surface-container-high": "#e9eee9",
+            "error-container": "#f9dedc",
+            secondary: "#168a50",
+            "on-error": "#ffffff",
+            "primary-fixed-dim": "#c7d1c9",
+            "on-primary-container": "#4f5d53",
+            "on-primary-fixed": "#172019",
             "on-error-container": "#ffdad6",
-            "on-primary-fixed-variant": "#3f465c",
-            "on-secondary": "#003915",
-            "secondary-fixed-dim": "#4ae176",
-            "on-secondary-container": "#004119",
-            "tertiary-container": "#001a27",
-            "tertiary-fixed": "#c4e7ff",
-            primary: "#bec6e0",
-            "tertiary-fixed-dim": "#7bd0ff",
-            "inverse-surface": "#d3e4fe",
-            surface: "#031427",
-            "surface-tint": "#bec6e0",
-            "surface-bright": "#2a3a4f",
-            "primary-container": "#0f172a",
-            "on-background": "#d3e4fe",
-            "on-surface": "#d3e4fe",
-            "surface-container": "#102034",
-            "on-tertiary-fixed-variant": "#004c69",
-            "on-tertiary-fixed": "#001e2c",
-            outline: "#909097",
-            error: "#ffb4ab",
-            "surface-container-highest": "#26364a",
-            "secondary-fixed": "#6bff8f",
-            "surface-dim": "#031427",
-            "inverse-primary": "#565e74",
-            "on-secondary-fixed": "#002109",
-            "surface-variant": "#26364a",
-            "surface-container-lowest": "#000f21",
-            "surface-container-low": "#0b1c30",
-            "outline-variant": "#45464d",
-            "on-surface-variant": "#c6c6cd",
-            "on-tertiary-container": "#008abb",
-            "primary-fixed": "#dae2fd",
-            background: "#031427",
-            "on-primary": "#283044",
-            "inverse-on-surface": "#213145",
-            tertiary: "#7bd0ff",
-            "on-tertiary": "#00354a"
+            "on-primary-fixed-variant": "#415047",
+            "on-secondary": "#ffffff",
+            "secondary-fixed-dim": "#9fd8b8",
+            "on-secondary-container": "#0b5c34",
+            "tertiary-container": "#e1eef8",
+            "tertiary-fixed": "#d6e9f7",
+            primary: "#1b2920",
+            "tertiary-fixed-dim": "#a9cde5",
+            "inverse-surface": "#27332b",
+            surface: "#ffffff",
+            "surface-tint": "#168a50",
+            "surface-bright": "#ffffff",
+            "primary-container": "#e5ece6",
+            "on-background": "#172019",
+            "on-surface": "#172019",
+            "surface-container": "#ffffff",
+            "on-tertiary-fixed-variant": "#31566e",
+            "on-tertiary-fixed": "#102f42",
+            outline: "#758078",
+            error: "#b3261e",
+            "surface-container-highest": "#e7ece7",
+            "secondary-fixed": "#c2efd4",
+            "surface-dim": "#eef2ee",
+            "inverse-primary": "#a8d6b9",
+            "on-secondary-fixed": "#09351f",
+            "surface-variant": "#e7ece7",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f8faf8",
+            "outline-variant": "#dce3dc",
+            "on-surface-variant": "#637068",
+            "on-tertiary-container": "#31566e",
+            "primary-fixed": "#e5ece6",
+            background: "#f4f7f4",
+            "on-primary": "#ffffff",
+            "inverse-on-surface": "#eff5ef",
+            tertiary: "#476f87",
+            "on-tertiary": "#ffffff"
           },
           borderRadius: {
             DEFAULT: "0.5rem",
@@ -76,10 +76,10 @@
             lg: "1.5rem"
           },
           fontFamily: {
-            body: ["Inter"],
-            display: ["Inter"],
-            headline: ["Inter"],
-            label: ["JetBrains Mono"]
+            body: ["Manrope"],
+            display: ["Manrope"],
+            headline: ["Manrope"],
+            label: ["IBM Plex Mono"]
           },
           fontSize: {
             "display-lg": ["48px", { lineHeight: "56px", letterSpacing: "-0.02em", fontWeight: "700" }],
@@ -95,10 +95,10 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-  <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/styles.css?v=20260612-simulator-ui-2">
 </head>
 <body class="bg-background text-on-background font-body overflow-hidden">
   <section id="auth-view" class="min-h-screen flex items-center justify-center p-gutter relative overflow-hidden">
@@ -106,40 +106,51 @@
     <div class="absolute -top-40 -left-40 w-80 h-80 bg-secondary/10 blur-[120px] rounded-full"></div>
     <div class="absolute -bottom-40 -right-40 w-80 h-80 bg-primary/10 blur-[120px] rounded-full"></div>
 
-    <main class="w-full max-w-md z-10">
-      <div class="flex flex-col items-center mb-xl">
+    <main class="auth-shell z-10">
+      <div class="auth-intro">
         <div class="mb-md">
           <span class="material-symbols-outlined text-[48px] text-secondary" style="font-variation-settings: 'FILL' 1;">sports_soccer</span>
         </div>
+        <p class="auth-eyebrow">Dados esportivos sem ruído</p>
         <h1 class="font-headline text-headline-lg text-primary tracking-tight">SportingData</h1>
-        <p class="font-label text-sm text-on-surface-variant mt-xs">Professional Analytics Engine</p>
+        <h2>Explore dados, importe competições e simule torneios em um só lugar.</h2>
+        <p class="auth-intro-copy">Uma plataforma acadêmica para transformar dados de futebol em decisões visuais e fáceis de entender.</p>
+        <div class="auth-benefits">
+          <span><span class="material-symbols-outlined">check_circle</span> Dados organizados</span>
+          <span><span class="material-symbols-outlined">check_circle</span> Simulações oficiais</span>
+          <span><span class="material-symbols-outlined">check_circle</span> Cache inteligente</span>
+        </div>
       </div>
 
-      <div class="bg-surface-container border border-outline-variant p-xl rounded-lg shadow-2xl relative overflow-hidden">
+      <div class="auth-card bg-surface-container border border-outline-variant p-xl rounded-lg relative overflow-hidden">
+        <div class="auth-card-heading">
+          <span>Acesse sua área</span>
+          <p>Use a conta de demonstração ou crie um perfil de consulta.</p>
+        </div>
         <div class="auth-tabs mb-lg">
-          <button type="button" class="tab-button is-active" data-auth-panel="login-panel">Login</button>
-          <button type="button" class="tab-button" data-auth-panel="register-panel">Register</button>
+          <button type="button" class="tab-button is-active" data-auth-panel="login-panel">Entrar</button>
+          <button type="button" class="tab-button" data-auth-panel="register-panel">Criar conta</button>
         </div>
 
         <div id="login-panel" class="auth-panel-content is-active">
           <form id="login-form" class="space-y-lg">
             <div class="space-y-xs">
-              <label class="font-label text-sm text-on-surface-variant block" for="login-email">Email Address</label>
+              <label class="font-label text-sm text-on-surface-variant block" for="login-email">E-mail</label>
               <input class="stitch-input" id="login-email" type="email" value="admin@sportingdata.local" required>
             </div>
             <div class="space-y-xs">
               <div class="flex justify-between items-center">
-                <label class="font-label text-sm text-on-surface-variant block" for="login-password">Password</label>
-                <span class="font-label text-[11px] uppercase tracking-widest text-secondary">Seed enabled</span>
+                <label class="font-label text-sm text-on-surface-variant block" for="login-password">Senha</label>
+                <span class="font-label text-[11px] uppercase tracking-widest text-secondary">Conta local</span>
               </div>
               <input class="stitch-input" id="login-password" type="password" value="SportingData123!" required>
             </div>
             <div class="flex items-center gap-sm">
               <input class="w-4 h-4 rounded border-outline-variant bg-surface-container-low text-secondary focus:ring-secondary focus:ring-offset-surface-container" id="remember-session" type="checkbox" checked>
-              <label class="text-body-sm text-on-surface-variant cursor-pointer" for="remember-session">Remember this session for 30 days</label>
+              <label class="text-body-sm text-on-surface-variant cursor-pointer" for="remember-session">Manter esta sessão no navegador</label>
             </div>
             <button class="stitch-primary-action w-full" type="submit">
-              Login
+              Entrar
               <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
             </button>
             <code>admin@sportingdata.local / SportingData123!</code>
@@ -149,91 +160,101 @@
         <div id="register-panel" class="auth-panel-content">
           <form id="register-form" class="space-y-md">
             <div class="space-y-xs">
-              <label class="font-label text-sm text-on-surface-variant block" for="register-name">Full Name</label>
-              <input class="stitch-input" id="register-name" type="text" placeholder="Ana Analyst" required>
+              <label class="font-label text-sm text-on-surface-variant block" for="register-name">Nome completo</label>
+              <input class="stitch-input" id="register-name" type="text" placeholder="Ana Souza" required>
             </div>
             <div class="space-y-xs">
-              <label class="font-label text-sm text-on-surface-variant block" for="register-email">Email Address</label>
+              <label class="font-label text-sm text-on-surface-variant block" for="register-email">E-mail</label>
               <input class="stitch-input" id="register-email" type="email" placeholder="ana@sportingdata.local" required>
             </div>
             <div class="space-y-xs">
-              <label class="font-label text-sm text-on-surface-variant block" for="register-password">Password</label>
-              <input class="stitch-input" id="register-password" type="password" placeholder="Minimum 8 characters" required>
+              <label class="font-label text-sm text-on-surface-variant block" for="register-password">Senha</label>
+              <input class="stitch-input" id="register-password" type="password" placeholder="Mínimo de 8 caracteres" required>
             </div>
             <div class="space-y-xs">
-              <label class="font-label text-sm text-on-surface-variant block" for="register-role">Profile</label>
+              <label class="font-label text-sm text-on-surface-variant block" for="register-role">Perfil</label>
               <span class="stitch-control-shell">
                 <span class="material-symbols-outlined stitch-control-shell__icon">unfold_more</span>
                 <select class="stitch-select stitch-control-shell__value" id="register-role">
-                  <option value="1">Analyst</option>
-                  <option value="2">Coach</option>
-                  <option value="3">Director</option>
+                  <option value="1">Analista</option>
+                  <option value="2">Treinador</option>
+                  <option value="3">Diretoria</option>
                 </select>
                 <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
               </span>
             </div>
             <button class="stitch-primary-action w-full" type="submit">
-              Register
+              Criar conta
               <span class="material-symbols-outlined text-[20px]">person_add</span>
             </button>
           </form>
         </div>
       </div>
 
-      <footer class="mt-xl text-center space-y-sm">
-        <div class="flex justify-center gap-lg">
-          <a class="font-label text-[11px] text-on-surface-variant hover:text-secondary transition-colors" href="#">Terms of Service</a>
-          <a class="font-label text-[11px] text-on-surface-variant hover:text-secondary transition-colors" href="#">Security Architecture</a>
-          <a class="font-label text-[11px] text-on-surface-variant hover:text-secondary transition-colors" href="#">API Docs</a>
-        </div>
-        <p class="font-label text-[10px] text-on-surface-variant opacity-60 tracking-widest uppercase">System Status: Operational</p>
+      <footer class="auth-footer">
+        <p>Projeto acadêmico local</p>
+        <span>Sistema disponível</span>
       </footer>
     </main>
   </section>
 
   <section id="workspace-view" class="is-hidden">
-    <aside class="fixed left-0 top-0 h-full w-[280px] bg-surface-container-low border-r border-outline-variant flex flex-col py-xl z-50" id="sidebar">
-      <div class="px-lg mb-xl">
-        <h1 class="text-headline-md font-headline font-bold text-secondary tracking-tight">SportingData</h1>
+    <div id="sidebar-backdrop" class="sidebar-backdrop is-hidden"></div>
+    <aside class="fixed left-0 top-0 h-full bg-surface-container-low border-r border-outline-variant flex flex-col z-50" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="sidebar-brand-mark material-symbols-outlined">sports_soccer</span>
+        <div>
+          <h1 class="font-headline font-bold tracking-tight">SportingData</h1>
+          <span>Football intelligence</span>
+        </div>
+        <button id="btn-close-sidebar" type="button" class="sidebar-close" aria-label="Fechar menu">
+          <span class="material-symbols-outlined">close</span>
+        </button>
       </div>
 
-      <nav class="flex-grow">
+      <nav class="flex-grow sidebar-nav" aria-label="Navegação principal">
         <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="dashboard">
           <span class="material-symbols-outlined">dashboard</span>
-          <span class="font-label text-sm">Dashboard</span>
+          <span class="nav-button-label">Visão geral</span>
         </button>
         <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="explorer">
           <span class="material-symbols-outlined">travel_explore</span>
-          <span class="font-label text-sm">Explorer</span>
+          <span class="nav-button-label">Explorar dados</span>
         </button>
 
         <div id="admin-nav-group" data-admin-only>
+          <p class="sidebar-section-label">Gestão</p>
           <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="manage-teams">
             <span class="material-symbols-outlined">groups</span>
-            <span class="font-label text-sm">Teams</span>
+            <span class="nav-button-label">Equipes</span>
           </button>
           <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="manage-players">
             <span class="material-symbols-outlined">person</span>
-            <span class="font-label text-sm">Players</span>
+            <span class="nav-button-label">Jogadores</span>
           </button>
           <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="manage-matches">
             <span class="material-symbols-outlined">sports_soccer</span>
-            <span class="font-label text-sm">Matches</span>
+            <span class="nav-button-label">Partidas</span>
           </button>
           <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="manage-metrics">
             <span class="material-symbols-outlined">analytics</span>
-            <span class="font-label text-sm">Metrics</span>
+            <span class="nav-button-label">Métricas</span>
           </button>
+          <p class="sidebar-section-label">Ferramentas</p>
           <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="imports">
             <span class="material-symbols-outlined">upload_file</span>
-            <span class="font-label text-sm">Imports</span>
+            <span class="nav-button-label">Importação</span>
+          </button>
+          <button type="button" class="nav-button flex items-center gap-md px-lg py-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors duration-200 w-full text-left" data-route="simulator">
+            <span class="material-symbols-outlined">account_tree</span>
+            <span class="nav-button-label">Simulador</span>
           </button>
         </div>
       </nav>
 
-      <div class="px-lg mt-auto pt-md border-t border-outline-variant">
+      <div class="sidebar-user">
         <div class="flex items-center gap-sm">
-          <div class="w-8 h-8 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container font-bold text-xs">SD</div>
+          <div class="sidebar-avatar">SD</div>
           <div class="min-w-0">
             <p id="session-user" class="text-label-sm font-label text-on-surface truncate">Nao autenticado</p>
             <p id="session-email" class="text-[10px] text-on-surface-variant font-label uppercase truncate">Sem usuario</p>
@@ -242,31 +263,33 @@
         <p id="session-access" class="text-xs text-on-surface-variant mt-sm leading-5">Sem acesso definido</p>
         <button id="btn-logout" class="mt-md text-on-surface-variant text-label-md font-label hover:text-secondary cursor-pointer transition-colors flex items-center gap-sm" type="button">
           <span class="material-symbols-outlined text-[18px]">logout</span>
-          Logout
+          Sair
         </button>
       </div>
     </aside>
 
-    <div class="ml-[280px] h-screen flex flex-col overflow-hidden">
-      <header class="sticky top-0 z-40 w-full bg-surface border-b border-outline-variant flex justify-between items-center px-lg h-16 shrink-0">
+    <div id="workspace-shell" class="h-screen flex flex-col overflow-hidden">
+      <header class="app-header">
         <div class="flex items-center gap-md min-w-0">
-          <span class="material-symbols-outlined text-primary">menu</span>
+          <button id="btn-toggle-sidebar" type="button" class="header-menu-button" aria-label="Abrir menu" aria-expanded="false">
+            <span class="material-symbols-outlined">menu</span>
+          </button>
           <div class="min-w-0">
             <h2 id="screen-title" class="text-headline-md font-headline text-primary truncate">Analytics Dashboard</h2>
             <p id="screen-description" class="text-xs text-on-surface-variant truncate">Overview of the platform, data volume and operational shortcuts.</p>
           </div>
         </div>
         <div class="flex items-center gap-lg">
-          <div class="flex items-center gap-sm bg-surface-container-highest px-md py-xs rounded-lg border border-outline-variant min-w-[240px]">
+          <div class="header-search">
             <span class="material-symbols-outlined text-on-surface-variant text-sm">search</span>
-            <input id="global-search" class="bg-transparent border-none text-sm focus:ring-0 p-0 text-on-surface placeholder:text-on-surface-variant w-full" placeholder="Search data..." type="text">
+            <input id="global-search" class="bg-transparent border-none text-sm focus:ring-0 p-0 text-on-surface placeholder:text-on-surface-variant w-full" placeholder="Buscar dados..." type="text">
           </div>
-          <span id="session-role" class="inline-flex items-center px-xs py-[2px] rounded-full bg-secondary-container/20 text-secondary border border-secondary/30 text-[10px] uppercase font-bold">Sem perfil</span>
-          <span id="session-mode" class="inline-flex items-center px-xs py-[2px] rounded-full bg-surface-container-highest text-on-surface-variant border border-outline-variant text-[10px] uppercase font-bold">Sem modo</span>
+          <span id="session-role" class="header-role">Sem perfil</span>
+          <span id="session-mode" class="is-hidden">Sem modo</span>
         </div>
       </header>
 
-      <main class="flex-grow overflow-y-auto custom-scrollbar p-lg bg-background space-y-xl">
+      <main class="app-main flex-grow overflow-y-auto custom-scrollbar bg-background space-y-xl">
         <section class="hidden">
           <p id="permission-summary">Faca login para consultar dados ou acessar a administracao.</p>
           <code id="token-preview">Token indisponivel</code>
@@ -276,7 +299,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter">
             <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg hover:border-secondary transition-colors group">
               <div class="flex justify-between items-start mb-md">
-                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Total Teams</p>
+                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Equipes cadastradas</p>
                 <span class="material-symbols-outlined text-secondary">shield</span>
               </div>
               <p id="stat-teams" class="text-display-lg font-display text-on-surface mb-xs">0</p>
@@ -287,7 +310,7 @@
             </article>
             <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg hover:border-secondary transition-colors group">
               <div class="flex justify-between items-start mb-md">
-                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Active Players</p>
+                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Jogadores ativos</p>
                 <span class="material-symbols-outlined text-secondary">person</span>
               </div>
               <p id="stat-players" class="text-display-lg font-display text-on-surface mb-xs">0</p>
@@ -298,7 +321,7 @@
             </article>
             <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg hover:border-secondary transition-colors group">
               <div class="flex justify-between items-start mb-md">
-                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Recent Matches</p>
+                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Partidas registradas</p>
                 <span class="material-symbols-outlined text-secondary">sports_soccer</span>
               </div>
               <p id="stat-matches" class="text-display-lg font-display text-on-surface mb-xs">0</p>
@@ -309,7 +332,7 @@
             </article>
             <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg hover:border-secondary transition-colors group">
               <div class="flex justify-between items-start mb-md">
-                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Efficiency Rating</p>
+                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-wider">Métricas disponíveis</p>
                 <span class="material-symbols-outlined text-secondary">bolt</span>
               </div>
               <p id="stat-metrics" class="text-display-lg font-display text-on-surface mb-xs">0</p>
@@ -324,21 +347,21 @@
             <article class="col-span-12 lg:col-span-8 bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden flex flex-col">
               <div class="px-lg py-md border-b border-outline-variant flex justify-between items-center gap-md">
                 <div>
-                  <p class="text-label-sm font-label text-secondary uppercase tracking-widest">Analytics Dashboard</p>
-                  <h3 class="text-headline-md font-headline text-on-surface">Live Competition Feed</h3>
+                  <p class="text-label-sm font-label text-secondary uppercase tracking-widest">Partidas</p>
+                  <h3 class="text-headline-md font-headline text-on-surface">Agenda mais recente</h3>
                 </div>
                 <div class="flex flex-wrap gap-sm">
                   <button id="btn-refresh-dashboard" type="button" class="stitch-ghost-action">
                     <span class="material-symbols-outlined text-[18px]">refresh</span>
-                    Refresh
+                    Atualizar
                   </button>
                   <button id="btn-go-explorer" type="button" class="stitch-ghost-action">
                     <span class="material-symbols-outlined text-[18px]">travel_explore</span>
-                    Explorer
+                    Explorar
                   </button>
                   <button id="btn-go-imports" type="button" class="stitch-primary-inline" data-admin-only>
                     <span class="material-symbols-outlined text-[18px]">upload</span>
-                    Imports
+                    Importar
                   </button>
                 </div>
               </div>
@@ -347,7 +370,7 @@
 
             <div class="col-span-12 lg:col-span-4 flex flex-col gap-gutter">
               <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg">
-                <h3 class="text-label-sm font-label text-on-surface-variant uppercase tracking-widest mb-lg border-b border-outline-variant pb-xs">System Activity</h3>
+                <h3 class="text-label-sm font-label text-on-surface-variant uppercase tracking-widest mb-lg border-b border-outline-variant pb-xs">Resumo da plataforma</h3>
                 <div id="dashboard-activity" class="activity-list">
                   <div class="activity-item">
                     <div class="activity-icon">
@@ -362,23 +385,23 @@
               </article>
 
               <article class="bg-surface-container-highest border border-outline-variant rounded-lg p-lg">
-                <h3 class="text-label-sm font-label text-on-surface-variant uppercase mb-md">Quick Actions</h3>
+                <h3 class="text-label-sm font-label text-on-surface-variant uppercase mb-md">Acessos rápidos</h3>
                 <div class="grid grid-cols-2 gap-sm">
                   <button type="button" class="flex items-center justify-center gap-xs bg-surface-container-low border border-outline-variant p-md rounded hover:bg-surface-container transition-colors group" data-route="explorer">
                     <span class="material-symbols-outlined text-sm text-on-surface-variant group-hover:text-secondary">search</span>
-                    <span class="text-label-sm font-label">Explorer</span>
+                    <span class="text-label-sm font-label">Explorar</span>
                   </button>
                   <button type="button" class="flex items-center justify-center gap-xs bg-surface-container-low border border-outline-variant p-md rounded hover:bg-surface-container transition-colors group" data-route="manage-teams" data-admin-only>
                     <span class="material-symbols-outlined text-sm text-on-surface-variant group-hover:text-secondary">groups</span>
-                    <span class="text-label-sm font-label">Teams</span>
+                    <span class="text-label-sm font-label">Equipes</span>
                   </button>
                   <button type="button" class="flex items-center justify-center gap-xs bg-surface-container-low border border-outline-variant p-md rounded hover:bg-surface-container transition-colors group" data-route="manage-players" data-admin-only>
                     <span class="material-symbols-outlined text-sm text-on-surface-variant group-hover:text-secondary">person</span>
-                    <span class="text-label-sm font-label">Players</span>
+                    <span class="text-label-sm font-label">Jogadores</span>
                   </button>
                   <button type="button" class="flex items-center justify-center gap-xs bg-surface-container-low border border-outline-variant p-md rounded hover:bg-surface-container transition-colors group" data-route="imports" data-admin-only>
                     <span class="material-symbols-outlined text-sm text-on-surface-variant group-hover:text-secondary">upload</span>
-                    <span class="text-label-sm font-label">Imports</span>
+                    <span class="text-label-sm font-label">Importação</span>
                   </button>
                 </div>
               </article>
@@ -390,30 +413,33 @@
           <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-md mb-lg">
               <div>
-                <p class="text-label-sm font-label text-secondary uppercase tracking-widest">Readonly Explorer</p>
-                <h3 class="text-headline-md font-headline text-on-surface">Data Explorer</h3>
+                <p class="text-label-sm font-label text-secondary uppercase tracking-widest">Consulta</p>
+                <h3 class="text-headline-md font-headline text-on-surface">Explore os dados</h3>
               </div>
               <button id="btn-run-explorer" type="button" class="stitch-primary-inline">
                 <span class="material-symbols-outlined text-[18px]">search</span>
-                Run Query
+                Consultar
               </button>
             </div>
             <form id="explorer-form" class="space-y-md">
               <div class="grid lg:grid-cols-[280px_1fr] gap-md items-start">
                 <label class="block">
-                  <span class="text-label-sm font-label text-on-surface-variant block mb-xs uppercase tracking-wider">Entity</span>
+                  <span class="text-label-sm font-label text-on-surface-variant block mb-xs uppercase tracking-wider">Tipo de dado</span>
                   <span class="stitch-control-shell">
                     <span class="material-symbols-outlined stitch-control-shell__icon">dataset</span>
                     <select id="explorer-entity" class="stitch-select stitch-control-shell__value">
-                      <option value="teams">Teams</option>
-                      <option value="players">Players</option>
-                      <option value="matches">Matches</option>
-                      <option value="metrics">Metrics</option>
+                      <option value="teams">Equipes</option>
+                      <option value="players">Jogadores</option>
+                      <option value="matches">Partidas</option>
+                      <option value="metrics">Métricas</option>
                     </select>
                     <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
                   </span>
                 </label>
-                <div id="explorer-filters" class="field-grid"></div>
+                <div class="space-y-sm">
+                  <div id="explorer-filters" class="field-grid"></div>
+                  <p id="explorer-filter-help" class="explorer-filter-help" aria-live="polite"></p>
+                </div>
               </div>
             </form>
           </article>
@@ -421,12 +447,12 @@
           <article class="bg-surface-container-low border border-outline-variant rounded-lg p-lg">
             <div class="flex justify-between items-center gap-md mb-lg">
               <div>
-                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-widest">Results</p>
-                <h3 id="explorer-title" class="text-headline-md font-headline text-on-surface">Results</h3>
+                <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-widest">Resultado</p>
+                <h3 id="explorer-title" class="text-headline-md font-headline text-on-surface">Dados encontrados</h3>
               </div>
               <span id="explorer-count" class="inline-flex items-center px-xs py-[2px] rounded-full bg-surface-container-highest text-on-surface-variant border border-outline-variant text-[10px] uppercase font-bold">0 itens</span>
             </div>
-            <div id="explorer-results" class="table-host empty-state">Choose an entity and apply filters to query the API.</div>
+            <div id="explorer-results" class="table-host empty-state">Escolha um tipo de dado e aplique os filtros para consultar.</div>
           </article>
         </section>
 
@@ -444,7 +470,7 @@
             <div class="stitch-filter-group">
               <label class="stitch-filter-control">
                 <span class="material-symbols-outlined text-on-surface-variant text-lg">search</span>
-                <input id="teams-search" placeholder="Search teams..." type="text">
+                <input id="teams-search" placeholder="Buscar equipes..." type="text">
               </label>
               <label class="stitch-filter-control">
                 <span class="stitch-control-shell stitch-control-shell--compact">
@@ -461,7 +487,7 @@
             <div class="flex flex-wrap gap-sm">
               <button type="button" class="stitch-ghost-action" data-refresh-management="teams">
                 <span class="material-symbols-outlined text-[18px]">refresh</span>
-                Refresh
+                Atualizar
               </button>
               <button type="button" class="stitch-primary-inline" data-open-management-create="teams">
                 <span class="material-symbols-outlined text-[18px]">add_circle</span>
@@ -479,6 +505,12 @@
           </article>
         </section>
 
+        <section id="team-detail-screen" class="screen space-y-xl">
+          <div id="team-detail-content" class="team-detail-empty" aria-live="polite">
+            Selecione uma equipe para abrir sua página.
+          </div>
+        </section>
+
         <section id="players-screen" class="screen space-y-xl">
           <div class="flex flex-wrap gap-sm">
             <button type="button" class="secondary-button" data-management-route="manage-teams">Teams</button>
@@ -491,13 +523,21 @@
             <div class="stitch-filter-group flex-1">
               <label class="stitch-filter-control flex-1 min-w-[280px]">
                 <span class="material-symbols-outlined text-on-surface-variant text-lg">search</span>
-                <input id="players-search" placeholder="Search players..." type="text">
+                <input
+                  id="players-search"
+                  name="players-search-query"
+                  placeholder="Buscar jogadores..."
+                  type="search"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  aria-label="Buscar jogadores">
               </label>
               <label class="stitch-filter-control min-w-[220px]">
                 <span class="stitch-control-shell stitch-control-shell--compact">
                   <span class="material-symbols-outlined stitch-control-shell__icon">groups</span>
                   <select id="players-team-filter" class="stitch-select stitch-control-shell__value">
-                    <option value="">All Teams</option>
+                    <option value="">Todas as equipes</option>
                   </select>
                   <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
                 </span>
@@ -506,11 +546,11 @@
             <div class="flex items-center gap-sm">
               <button type="button" class="stitch-ghost-action" data-refresh-management="players">
                 <span class="material-symbols-outlined text-[18px]">download</span>
-                Refresh
+                Atualizar
               </button>
               <button type="button" class="stitch-primary-inline" data-open-management-create="players">
                 <span class="material-symbols-outlined text-[18px]">add</span>
-                Add Player
+                Adicionar jogador
               </button>
             </div>
           </div>
@@ -552,7 +592,7 @@
                 <span class="stitch-control-shell stitch-control-shell--compact">
                   <span class="material-symbols-outlined stitch-control-shell__icon">groups</span>
                   <select id="matches-team-filter" class="stitch-select stitch-control-shell__value">
-                    <option value="">All Teams</option>
+                    <option value="">Todas as equipes</option>
                   </select>
                   <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
                 </span>
@@ -561,11 +601,11 @@
             <div class="flex gap-sm">
               <button type="button" class="stitch-ghost-action" data-refresh-management="matches">
                 <span class="material-symbols-outlined text-[18px]">refresh</span>
-                Refresh
+                Atualizar
               </button>
               <button type="button" class="stitch-primary-inline" data-open-management-create="matches">
                 <span class="material-symbols-outlined text-[18px]">add</span>
-                Add Match
+                Adicionar partida
               </button>
             </div>
           </div>
@@ -591,56 +631,81 @@
 
           <div id="metrics-summary" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-lg"></div>
 
-          <div class="stitch-filter-bar">
-            <div class="stitch-filter-group flex-1">
-              <label class="stitch-filter-control min-w-[200px]">
+          <section id="metrics-insights" class="metrics-insights" aria-live="polite"></section>
+
+          <div class="stitch-filter-bar metrics-filter-bar">
+            <div class="stitch-filter-group flex-1 metrics-filter-grid">
+              <label class="stitch-filter-control min-w-[180px]">
+                <span class="stitch-control-shell stitch-control-shell--compact">
+                  <span class="material-symbols-outlined stitch-control-shell__icon">filter_alt</span>
+                  <select id="metrics-scope-filter" class="stitch-select stitch-control-shell__value">
+                    <option value="">Todos os escopos</option>
+                    <option value="1">Jogadores</option>
+                    <option value="2">Equipes</option>
+                    <option value="3">Partidas</option>
+                  </select>
+                  <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
+                </span>
+              </label>
+              <label id="metrics-team-filter-field" class="stitch-filter-control min-w-[200px]">
                 <span class="stitch-control-shell stitch-control-shell--compact">
                   <span class="material-symbols-outlined stitch-control-shell__icon">groups</span>
                   <select id="metrics-team-filter" class="stitch-select stitch-control-shell__value">
-                    <option value="">All Teams</option>
+                    <option value="">Todas as equipes</option>
                   </select>
                   <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
                 </span>
               </label>
-              <label class="stitch-filter-control min-w-[220px]">
+              <label id="metrics-player-filter-field" class="stitch-filter-control min-w-[220px]">
                 <span class="stitch-control-shell stitch-control-shell--compact">
                   <span class="material-symbols-outlined stitch-control-shell__icon">person</span>
                   <select id="metrics-player-filter" class="stitch-select stitch-control-shell__value">
-                    <option value="">All Players</option>
+                    <option value="">Todos os jogadores</option>
+                  </select>
+                  <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
+                </span>
+              </label>
+              <label id="metrics-match-filter-field" class="stitch-filter-control min-w-[220px]">
+                <span class="stitch-control-shell stitch-control-shell--compact">
+                  <span class="material-symbols-outlined stitch-control-shell__icon">sports_soccer</span>
+                  <select id="metrics-match-filter" class="stitch-select stitch-control-shell__value">
+                    <option value="">Todas as partidas</option>
                   </select>
                   <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
                 </span>
               </label>
               <label class="stitch-filter-control min-w-[220px]">
                 <span class="stitch-control-shell stitch-control-shell--compact">
-                  <span class="material-symbols-outlined stitch-control-shell__icon">sports_soccer</span>
-                  <select id="metrics-match-filter" class="stitch-select stitch-control-shell__value">
-                    <option value="">All Matches</option>
+                  <span class="material-symbols-outlined stitch-control-shell__icon">analytics</span>
+                  <select id="metrics-name-filter" class="stitch-select stitch-control-shell__value">
+                    <option value="">Todos os tipos</option>
                   </select>
                   <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
                 </span>
               </label>
-              <label class="stitch-filter-control min-w-[220px]">
-                <span class="material-symbols-outlined text-on-surface-variant text-lg">analytics</span>
-                <input id="metrics-name-filter" placeholder="Metric type..." type="text">
-              </label>
             </div>
-            <div class="flex gap-sm">
+            <div class="flex gap-sm metrics-filter-actions">
+              <button id="btn-clear-metrics-filters" type="button" class="stitch-ghost-action">
+                <span class="material-symbols-outlined text-[18px]">filter_alt_off</span>
+                Limpar filtros
+              </button>
               <button type="button" class="stitch-ghost-action" data-refresh-management="metrics">
                 <span class="material-symbols-outlined text-[18px]">refresh</span>
-                Refresh
+                Atualizar
               </button>
               <button type="button" class="stitch-primary-inline" data-open-management-create="metrics">
                 <span class="material-symbols-outlined text-[18px]">add</span>
-                Add Metric
+                Adicionar métrica
               </button>
             </div>
           </div>
 
+          <div id="metrics-active-filters" class="metrics-active-filters" aria-live="polite"></div>
+
           <article class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden">
             <div id="metrics-results" data-management-results="metrics" class="table-host empty-state">The administrative list will appear here.</div>
             <div class="management-table-footer">
-              <span class="management-table-footer-copy">Top performers matrix</span>
+              <span class="management-table-footer-copy">Registros de métricas filtrados</span>
               <span id="metrics-count" class="management-table-footer-copy">0 itens</span>
             </div>
           </article>
@@ -678,26 +743,87 @@
           </div>
         </div>
 
+        <section id="simulator-screen" class="screen simulator-screen space-y-xl">
+          <div class="simulator-page-header">
+            <div>
+              <p class="text-secondary font-label text-xs uppercase tracking-widest mb-xs">Simulação guiada</p>
+              <h2 class="text-headline-lg font-headline text-on-surface">Construa o caminho até o título</h2>
+              <p class="text-sm text-on-surface-variant mt-xs">
+                Escolha o torneio, organize os classificados e teste diferentes campeões.
+              </p>
+              <div class="simulator-benefits" aria-label="Recursos do simulador">
+                <span><span class="material-symbols-outlined" aria-hidden="true">palette</span>Zonas por cor</span>
+                <span><span class="material-symbols-outlined" aria-hidden="true">touch_app</span>Escolhas interativas</span>
+                <span><span class="material-symbols-outlined" aria-hidden="true">database</span>Dados reutilizados</span>
+              </div>
+            </div>
+            <button id="btn-reset-simulator" type="button" class="stitch-ghost-action" disabled>
+              <span class="material-symbols-outlined text-[18px]">restart_alt</span>
+              Reiniciar escolhas
+            </button>
+          </div>
+
+          <article class="simulator-control-card bg-surface-container border border-outline-variant rounded-xl p-lg">
+            <form id="simulator-form" class="simulator-toolbar">
+              <label class="space-y-xs" for="simulator-competition">
+                <span class="font-label text-sm text-on-surface-variant block">Competicao</span>
+                <span class="stitch-control-shell">
+                  <span class="material-symbols-outlined stitch-control-shell__icon">emoji_events</span>
+                  <select id="simulator-competition" class="stitch-select stitch-control-shell__value">
+                    <option value="WC">WC - FIFA World Cup</option>
+                    <option value="CL">CL - UEFA Champions League</option>
+                  </select>
+                  <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
+                </span>
+              </label>
+
+              <label class="space-y-xs" for="simulator-season">
+                <span class="font-label text-sm text-on-surface-variant block">Temporada</span>
+                <input id="simulator-season" class="stitch-input" type="number" min="1900" value="2026" required>
+              </label>
+
+              <button id="btn-load-tournament" type="submit" class="stitch-primary-inline simulator-load-button">
+                <span class="material-symbols-outlined text-[18px]">download</span>
+                Começar simulação
+              </button>
+            </form>
+            <div class="simulator-toolbar-footer">
+              <p id="simulator-help" class="text-xs text-on-surface-variant">
+                Na Copa, use o ano da edição. Na Champions, use o ano inicial da temporada.
+              </p>
+              <p id="simulator-status" class="text-xs text-on-surface-variant" role="status" aria-live="polite">
+                Escolha o torneio e carregue os dados.
+              </p>
+            </div>
+          </article>
+
+          <div id="simulator-content" class="simulator-empty" aria-live="polite">
+            <span class="material-symbols-outlined">account_tree</span>
+            <strong>Escolha um torneio para começar</strong>
+            <span>Os dados serão carregados uma vez e reutilizados para preservar o limite da API.</span>
+          </div>
+        </section>
+
         <section id="imports-screen" class="screen space-y-xl">
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-md">
             <div>
-              <p class="text-secondary font-label text-xs uppercase tracking-widest mb-xs">System Administration</p>
-              <h2 class="text-headline-lg font-headline text-on-surface">Data Import Hub</h2>
+              <p class="text-secondary font-label text-xs uppercase tracking-widest mb-xs">Administração</p>
+              <h2 class="text-headline-lg font-headline text-on-surface">Importação de dados</h2>
             </div>
             <div class="flex gap-md">
               <button id="btn-import-sample" type="button" class="stitch-ghost-action">
                 <span class="material-symbols-outlined text-[18px]">terminal</span>
-                Import Sample Data
+                Importar dados de exemplo
               </button>
-              <button id="btn-import-real" type="button" class="stitch-primary-inline">
+              <button id="btn-import-real" type="button" class="stitch-primary-inline" disabled>
                 <span class="material-symbols-outlined text-[18px]">upload</span>
-                Upload Real Data
+                Importar da API
               </button>
             </div>
           </div>
 
           <div class="grid grid-cols-12 gap-lg">
-            <article class="col-span-12 lg:col-span-8 bg-surface-container border border-outline-variant rounded-xl p-lg relative overflow-hidden">
+            <article class="import-form-card col-span-12 lg:col-span-8 bg-surface-container border border-outline-variant rounded-xl p-lg relative">
               <div class="absolute top-0 left-0 w-full h-[2px] bg-secondary-container">
                 <div class="h-full bg-secondary animate-[loading_2s_infinite_linear]" style="width: 30%;"></div>
               </div>
@@ -708,52 +834,152 @@
                       <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
                       <span class="relative inline-flex rounded-full h-3 w-3 bg-secondary"></span>
                     </span>
-                    Active Import Stream
+                    Nova importação
                   </h3>
-                  <p class="text-on-surface-variant text-sm">Parsing match_day_24_raw_stats.parquet</p>
+                  <p class="text-on-surface-variant text-sm">Use dados de exemplo ou escolha uma competição e temporada da API externa.</p>
                 </div>
-                <span class="font-label text-xs text-secondary bg-on-secondary-container/20 px-sm py-xs rounded">68% COMPLETE</span>
+                <span class="font-label text-xs text-secondary bg-on-secondary-container/20 px-sm py-xs rounded">PRONTO</span>
+              </div>
+              <div class="grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-md mb-lg">
+                <label class="space-y-xs" for="import-competition">
+                  <span class="font-label text-sm text-on-surface-variant block">Competição</span>
+                  <span class="stitch-control-shell">
+                    <span class="material-symbols-outlined stitch-control-shell__icon">emoji_events</span>
+                    <select id="import-competition" class="stitch-select stitch-control-shell__value" required disabled>
+                      <option value="">Carregando competicoes...</option>
+                    </select>
+                    <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
+                  </span>
+                </label>
+                <label class="space-y-xs" for="import-season">
+                  <span class="font-label text-sm text-on-surface-variant block">Temporada</span>
+                  <input
+                    id="import-season"
+                    class="stitch-input"
+                    type="number"
+                    min="1900"
+                    inputmode="numeric"
+                    aria-describedby="import-season-help"
+                    required>
+                </label>
+                <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-sm">
+                  <p id="import-season-help" class="text-xs text-on-surface-variant">
+                    Use o ano inicial da temporada, por exemplo 2025 para a temporada europeia 2025/26.
+                  </p>
+                  <div class="flex items-center gap-sm">
+                    <span id="import-competition-status" class="text-xs text-on-surface-variant" role="status" aria-live="polite">
+                      Carregando competicoes...
+                    </span>
+                    <button id="btn-reload-competitions" type="button" class="stitch-ghost-action is-hidden">
+                      <span class="material-symbols-outlined text-[16px]">refresh</span>
+                      Tentar novamente
+                    </button>
+                  </div>
+                </div>
               </div>
               <div class="space-y-md">
                 <div class="flex justify-between text-label-sm font-label text-on-surface-variant">
-                  <span>4.2GB / 6.1GB processed</span>
-                  <span>Est. 1m 24s remaining</span>
-                </div>
-                <div class="w-full bg-surface-container-highest h-2 rounded-full overflow-hidden">
-                  <div class="bg-secondary h-full" style="width: 68%;"></div>
+                  <span>A importação é iniciada manualmente</span>
+                  <span>O resultado aparece nos detalhes técnicos</span>
                 </div>
               </div>
               <div class="mt-lg pt-lg border-t border-outline-variant flex gap-xl">
                 <div>
-                  <p class="text-[10px] text-on-surface-variant uppercase font-bold tracking-tighter">Valid Entries</p>
-                  <p class="text-headline-md font-headline text-on-surface font-label">142,890</p>
+                  <p class="text-[10px] text-on-surface-variant uppercase font-bold tracking-tighter">Dados de exemplo</p>
+                  <p class="text-headline-md font-headline text-on-surface font-label">Local</p>
                 </div>
                 <div>
-                  <p class="text-[10px] text-on-surface-variant uppercase font-bold tracking-tighter">Validation Errors</p>
-                  <p class="text-headline-md font-headline text-error font-label">12</p>
+                  <p class="text-[10px] text-on-surface-variant uppercase font-bold tracking-tighter">Dados reais</p>
+                  <p class="text-headline-md font-headline text-on-surface font-label">API</p>
                 </div>
                 <div>
-                  <p class="text-[10px] text-on-surface-variant uppercase font-bold tracking-tighter">Throughput</p>
-                  <p class="text-headline-md font-headline text-on-surface font-label">2.4MB/s</p>
+                  <p class="text-[10px] text-on-surface-variant uppercase font-bold tracking-tighter">Cache da API</p>
+                  <p class="text-headline-md font-headline text-on-surface font-label">PostgreSQL</p>
                 </div>
               </div>
             </article>
 
             <article class="col-span-12 lg:col-span-4 bg-surface-container-high border border-outline-variant rounded-xl p-lg flex flex-col justify-between">
               <div>
-                <h3 class="font-label text-sm text-secondary-fixed mb-md uppercase tracking-widest">Import Ruleset</h3>
+                <h3 class="font-label text-sm text-secondary mb-md uppercase tracking-widest">Regras da importação</h3>
                 <ul class="space-y-sm text-sm text-on-surface">
-                  <li class="flex items-center gap-sm"><span class="material-symbols-outlined text-secondary text-base">check_circle</span>Schema validation: Strict</li>
-                  <li class="flex items-center gap-sm"><span class="material-symbols-outlined text-secondary text-base">check_circle</span>Deduplication: Enabled</li>
-                  <li class="flex items-center gap-sm"><span class="material-symbols-outlined text-secondary text-base">check_circle</span>Target: Primary Analytics DB</li>
+                  <li class="flex items-center gap-sm"><span class="material-symbols-outlined text-secondary text-base">check_circle</span>Validação de estrutura</li>
+                  <li class="flex items-center gap-sm"><span class="material-symbols-outlined text-secondary text-base">check_circle</span>Proteção contra duplicidade</li>
+                  <li class="flex items-center gap-sm"><span class="material-symbols-outlined text-secondary text-base">check_circle</span>Persistência no PostgreSQL</li>
                 </ul>
               </div>
             </article>
           </div>
 
+          <section class="metric-sync-card bg-surface-container border border-outline-variant rounded-xl p-lg">
+            <div class="metric-sync-header">
+              <div>
+                <p class="text-secondary font-label text-xs uppercase tracking-widest mb-xs">SofaScore</p>
+                <h3 class="text-headline-md font-headline text-on-surface">Metricas de jogadores e equipes</h3>
+                <p class="text-sm text-on-surface-variant">
+                  Sincronize uma equipe por vez. O cache evita repetir chamadas para partidas ja processadas.
+                </p>
+              </div>
+              <span class="metric-sync-limit">5 requisicoes/min</span>
+            </div>
+
+            <div class="metric-sync-grid">
+              <label class="space-y-xs" for="metric-sync-team">
+                <span class="font-label text-sm text-on-surface-variant block">Equipe</span>
+                <span class="stitch-control-shell">
+                  <span class="material-symbols-outlined stitch-control-shell__icon">groups</span>
+                  <select id="metric-sync-team" class="stitch-select stitch-control-shell__value" required>
+                    <option value="">Selecione uma equipe</option>
+                  </select>
+                  <span class="material-symbols-outlined stitch-control-shell__icon stitch-control-shell__icon--end">expand_more</span>
+                </span>
+              </label>
+
+              <label class="space-y-xs" for="metric-sync-max-matches">
+                <span class="font-label text-sm text-on-surface-variant block">Partidas recentes</span>
+                <input
+                  id="metric-sync-max-matches"
+                  class="stitch-input"
+                  type="number"
+                  min="1"
+                  max="10"
+                  value="5"
+                  inputmode="numeric">
+              </label>
+
+              <fieldset class="metric-sync-options">
+                <legend class="font-label text-sm text-on-surface-variant">Incluir</legend>
+                <label>
+                  <input id="metric-sync-overall" type="checkbox" checked>
+                  <span>Resumo da temporada</span>
+                </label>
+                <label>
+                  <input id="metric-sync-matches" type="checkbox" checked>
+                  <span>Metricas por partida</span>
+                </label>
+              </fieldset>
+
+              <div class="metric-sync-action">
+                <button id="btn-sync-metrics" type="button" class="stitch-primary-inline" disabled>
+                  <span class="material-symbols-outlined text-[18px]">monitoring</span>
+                  Sincronizar metricas
+                </button>
+              </div>
+            </div>
+
+            <div class="metric-sync-footer">
+              <p id="metric-sync-estimate" class="text-sm text-on-surface-variant">
+                Selecione uma equipe para calcular o custo maximo.
+              </p>
+              <p id="metric-sync-status" class="text-sm text-on-surface-variant" role="status" aria-live="polite">
+                Nenhuma sincronizacao iniciada.
+              </p>
+            </div>
+          </section>
+
           <section class="bg-surface-container border border-outline-variant rounded-xl overflow-hidden">
             <div class="px-lg py-md border-b border-outline-variant flex justify-between items-center bg-surface-container-low">
-              <h3 class="text-headline-md font-headline text-on-surface">Recent Import History</h3>
+              <h3 class="text-headline-md font-headline text-on-surface">Histórico recente</h3>
               <div class="flex gap-sm">
                 <button class="p-xs hover:bg-surface-container-highest rounded text-on-surface-variant" type="button"><span class="material-symbols-outlined">filter_list</span></button>
                 <button class="p-xs hover:bg-surface-container-highest rounded text-on-surface-variant" type="button"><span class="material-symbols-outlined">more_vert</span></button>
@@ -763,34 +989,18 @@
               <table class="w-full text-left border-collapse">
                 <thead>
                   <tr class="bg-surface-container-highest/30 border-b border-outline-variant">
-                    <th class="px-lg py-md font-label text-sm text-on-surface-variant">SOURCE FILE</th>
-                    <th class="px-lg py-md font-label text-sm text-on-surface-variant">TIMESTAMP</th>
-                    <th class="px-lg py-md font-label text-sm text-on-surface-variant">RECORDS</th>
+                    <th class="px-lg py-md font-label text-sm text-on-surface-variant">FONTE</th>
+                    <th class="px-lg py-md font-label text-sm text-on-surface-variant">DATA</th>
+                    <th class="px-lg py-md font-label text-sm text-on-surface-variant">REGISTROS</th>
                     <th class="px-lg py-md font-label text-sm text-on-surface-variant">STATUS</th>
-                    <th class="px-lg py-md font-label text-sm text-on-surface-variant text-right">ACTION</th>
+                    <th class="px-lg py-md font-label text-sm text-on-surface-variant text-right">AÇÃO</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-outline-variant/30">
                   <tr class="hover:bg-white/[0.02] transition-colors">
-                    <td class="px-lg py-md"><div class="flex items-center gap-sm"><span class="material-symbols-outlined text-on-surface-variant">description</span><span class="font-body text-on-surface font-medium">player_performance_q3.csv</span></div></td>
-                    <td class="px-lg py-md font-label text-xs text-on-surface-variant">2023-11-24 14:22:01</td>
-                    <td class="px-lg py-md font-label text-sm text-on-surface">482,031</td>
-                    <td class="px-lg py-md"><span class="entity-badge entity-badge--success">Success</span></td>
-                    <td class="px-lg py-md text-right"><button class="text-on-surface-variant hover:text-secondary transition-colors" type="button"><span class="material-symbols-outlined">visibility</span></button></td>
-                  </tr>
-                  <tr class="bg-white/[0.01] hover:bg-white/[0.02] transition-colors">
-                    <td class="px-lg py-md"><div class="flex items-center gap-sm"><span class="material-symbols-outlined text-on-surface-variant">description</span><span class="font-body text-on-surface font-medium">match_tracking_data_live.json</span></div></td>
-                    <td class="px-lg py-md font-label text-xs text-on-surface-variant">2023-11-23 23:10:45</td>
-                    <td class="px-lg py-md font-label text-sm text-on-surface">1,240,552</td>
-                    <td class="px-lg py-md"><span class="entity-badge entity-badge--success">Success</span></td>
-                    <td class="px-lg py-md text-right"><button class="text-on-surface-variant hover:text-secondary transition-colors" type="button"><span class="material-symbols-outlined">visibility</span></button></td>
-                  </tr>
-                  <tr class="hover:bg-white/[0.02] transition-colors">
-                    <td class="px-lg py-md"><div class="flex items-center gap-sm"><span class="material-symbols-outlined text-error">error_outline</span><span class="font-body text-on-surface font-medium">team_financials_2023.xlsx</span></div></td>
-                    <td class="px-lg py-md font-label text-xs text-on-surface-variant">2023-11-23 09:15:33</td>
-                    <td class="px-lg py-md font-label text-sm text-on-surface">0</td>
-                    <td class="px-lg py-md"><span class="entity-badge entity-badge--error">Failed</span></td>
-                    <td class="px-lg py-md text-right"><button class="text-error hover:text-white transition-colors" type="button"><span class="material-symbols-outlined">info</span></button></td>
+                    <td class="px-lg py-md text-on-surface-variant" colspan="5">
+                      O histórico ainda não é persistido nesta versão acadêmica. O último resultado aparece nos detalhes técnicos.
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -798,23 +1008,25 @@
           </section>
         </section>
 
-        <section class="bg-surface-container-low border border-outline-variant rounded-lg p-lg space-y-md">
-          <div class="flex flex-wrap items-center justify-between gap-md">
-            <div>
-              <p class="text-label-sm font-label text-on-surface-variant uppercase tracking-widest">Runtime</p>
-              <h3 class="text-headline-md font-headline text-on-surface">API Console</h3>
-            </div>
-            <span class="inline-flex items-center px-xs py-[2px] rounded-full bg-secondary-container/20 text-secondary border border-secondary/30 text-[10px] uppercase font-bold">Live</span>
+        <details class="runtime-console">
+          <summary>
+            <span>
+              <span class="material-symbols-outlined">terminal</span>
+              Detalhes técnicos
+            </span>
+            <span class="runtime-console-hint">status da API e resposta JSON</span>
+          </summary>
+          <div class="runtime-console-content">
+            <p id="status" class="text-body-sm text-on-surface-variant leading-7" role="status" aria-live="polite">Pronto para uso.</p>
+            <pre id="response-output">Nenhuma requisicao executada ainda.</pre>
           </div>
-          <p id="status" class="text-body-sm text-on-surface-variant leading-7">Pronto para uso.</p>
-          <pre id="response-output">Nenhuma requisicao executada ainda.</pre>
-        </section>
+        </details>
       </main>
     </div>
   </section>
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/pt.js"></script>
-  <script src="/app.js"></script>
+    <script src="/app.js?v=20260615-team-code-fix"></script>
 </body>
 </html>

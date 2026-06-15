@@ -10,12 +10,15 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using SportingData.Application.Abstractions;
+using SportingData.Application.Common;
 using SportingData.Application.Models;
 using SportingData.Domain.Entities;
 using SportingData.Domain.Enums;
+using SportingData.Infrastructure.Persistence;
 
 namespace SportingData.Infrastructure.Services;
 
@@ -24,7 +27,7 @@ public sealed class JwtOptions
     public const string SectionName = "Jwt";
     public string Issuer { get; set; } = "sportingdata-api";
     public string Audience { get; set; } = "sportingdata-client";
-    public string SecretKey { get; set; } = "sportingdata-super-secret-key-for-dev-only";
+    public string SecretKey { get; set; } = string.Empty;
     public int ExpirationMinutes { get; set; } = 120;
 }
 
@@ -35,8 +38,6 @@ public sealed class ExternalProviderOptions
     public string Provider { get; set; } = "FootballData";
     public string BaseUrl { get; set; } = "https://api.football-data.org/v4/";
     public string ApiToken { get; set; } = string.Empty;
-    public string CompetitionCode { get; set; } = "PL";
-    public int Season { get; set; } = 2025;
     public int MaxMatches { get; set; } = 16;
     public string LeagueName { get; set; } = "Premier League";
     public string Sport { get; set; } = "football";
@@ -47,6 +48,8 @@ public sealed class ExternalProviderOptions
     public int WindowFutureDays { get; set; } = 90;
     public bool UseGoogleSupplement { get; set; } = true;
     public int? SofaScoreUniqueTournamentId { get; set; }
+    public int CacheDurationMinutes { get; set; } = 60;
+    public decimal MinimumRequestIntervalSeconds { get; set; } = 7;
 }
 
 public sealed class PasswordService : IPasswordService
@@ -93,9 +96,18 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 
 public sealed class ExternalSportsDataService(
     HttpClient httpClient,
-    IOptions<ExternalProviderOptions> options) : IExternalSportsDataService
+    IOptions<ExternalProviderOptions> options,
+    SportingDataDbContext dbContext) : IExternalSportsDataService
 {
-    public async Task<ExternalImportPayload> FetchAsync(bool useSampleData, CancellationToken cancellationToken = default)
+    private static readonly SemaphoreSlim FetchLock = new(1, 1);
+    private static readonly SemaphoreSlim RequestGate = new(1, 1);
+    private static DateTime lastExternalRequestAtUtc = DateTime.MinValue;
+
+    public async Task<ExternalImportPayload> FetchAsync(
+        bool useSampleData,
+        CancellationToken cancellationToken = default,
+        string? competitionCode = null,
+        int? season = null)
     {
         var providerOptions = options.Value;
         if (useSampleData)
@@ -103,26 +115,67 @@ public sealed class ExternalSportsDataService(
             return BuildSamplePayload();
         }
 
+        if (string.IsNullOrWhiteSpace(competitionCode) || season is null)
+        {
+            throw new BadRequestException(
+                "CompetitionCode and Season are required for a real import.");
+        }
+
+        var selectedCompetitionCode = ImportCompetitionCatalog.ValidateCode(competitionCode);
+        var selectedSeason = ImportCompetitionCatalog.ValidateSeason(
+            selectedCompetitionCode,
+            season.Value);
+
+        if (!string.Equals(providerOptions.Provider, "FootballData", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(providerOptions.Provider, "football-data.org", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ExternalProviderException(
+                "The selectable competition catalog is supported only by the FootballData provider.");
+        }
+
+        await FetchLock.WaitAsync(cancellationToken);
         try
         {
-            ExternalImportPayload payload;
-            if (string.Equals(providerOptions.Provider, "SofaScoreGoogleScraper", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(providerOptions.Provider, "SofaScoreGoogle", StringComparison.OrdinalIgnoreCase))
+            var cacheKey = BuildCacheKey(providerOptions, selectedCompetitionCode, selectedSeason);
+            var cachedPayload = await TryGetCachedPayloadAsync(cacheKey, cancellationToken);
+            if (cachedPayload is not null)
             {
-                payload = await FetchFromSofaScoreGoogleWithFallbackAsync(providerOptions, cancellationToken);
-            }
-            else if (string.Equals(providerOptions.Provider, "FootballData", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(providerOptions.Provider, "football-data.org", StringComparison.OrdinalIgnoreCase))
-            {
-                payload = await FetchFromFootballDataAsync(providerOptions, cancellationToken);
-            }
-            else
-            {
-                payload = BuildSamplePayload();
+                cachedPayload.CompetitionCode = selectedCompetitionCode;
+                cachedPayload.Season = selectedSeason;
+                return cachedPayload;
             }
 
+            var payload = await FetchFromFootballDataAsync(
+                providerOptions,
+                selectedCompetitionCode,
+                selectedSeason,
+                cancellationToken);
+
             EnsurePayloadHasData(payload, providerOptions.Provider);
+            payload.CompetitionCode = selectedCompetitionCode;
+            payload.Season = selectedSeason;
+            await SaveCachedPayloadAsync(cacheKey, providerOptions, payload, cancellationToken);
             return payload;
+        }
+        catch (HttpRequestException exception)
+        {
+            if (providerOptions.FallbackToSampleDataOnError)
+            {
+                return BuildSamplePayload();
+            }
+
+            throw new ExternalProviderException(
+                SummarizeHttpRequestFailure(providerOptions.Provider, exception));
+        }
+        catch (JsonException exception)
+        {
+            if (providerOptions.FallbackToSampleDataOnError)
+            {
+                return BuildSamplePayload();
+            }
+
+            throw new ExternalProviderException(
+                $"Provider '{providerOptions.Provider}' returned an incompatible JSON response: {exception.Message}");
         }
         catch
         {
@@ -133,10 +186,231 @@ public sealed class ExternalSportsDataService(
 
             throw;
         }
+        finally
+        {
+            FetchLock.Release();
+        }
     }
+
+    public async Task<TournamentDataResponse> GetTournamentAsync(
+        string competitionCode,
+        int season,
+        CancellationToken cancellationToken = default)
+    {
+        var providerOptions = options.Value;
+        var selectedCompetitionCode = ImportCompetitionCatalog.ValidateCode(competitionCode);
+        if (selectedCompetitionCode is not ("WC" or "CL"))
+        {
+            throw new BadRequestException(
+                "The simulator currently supports only WC and CL.");
+        }
+
+        var selectedSeason = ImportCompetitionCatalog.ValidateSeason(
+            selectedCompetitionCode,
+            season);
+
+        if (!string.Equals(providerOptions.Provider, "FootballData", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(providerOptions.Provider, "football-data.org", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ExternalProviderException(
+                "The tournament simulator is supported only by the FootballData provider.");
+        }
+
+        await FetchLock.WaitAsync(cancellationToken);
+        try
+        {
+            var cacheKey = BuildTournamentCacheKey(
+                providerOptions,
+                selectedCompetitionCode,
+                selectedSeason);
+            var cachedTournament = await TryGetCachedTournamentAsync(cacheKey, cancellationToken);
+            if (cachedTournament is not null)
+            {
+                return cachedTournament;
+            }
+
+            var tournament = await FetchTournamentFromFootballDataAsync(
+                providerOptions,
+                selectedCompetitionCode,
+                selectedSeason,
+                cancellationToken);
+
+            await SaveCachedTournamentAsync(
+                cacheKey,
+                providerOptions,
+                tournament,
+                cancellationToken);
+            return tournament;
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new ExternalProviderException(
+                SummarizeHttpRequestFailure(providerOptions.Provider, exception));
+        }
+        catch (JsonException exception)
+        {
+            throw new ExternalProviderException(
+                $"Provider '{providerOptions.Provider}' returned incompatible tournament data: {exception.Message}");
+        }
+        finally
+        {
+            FetchLock.Release();
+        }
+    }
+
+    private async Task<TournamentDataResponse> FetchTournamentFromFootballDataAsync(
+        ExternalProviderOptions providerOptions,
+        string competitionCode,
+        int season,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(providerOptions.ApiToken))
+        {
+            throw new ExternalProviderException(
+                "football-data.org token is missing. Configure ExternalProvider:ApiToken or the environment variable ExternalProvider__ApiToken.");
+        }
+
+        if (!Uri.TryCreate(
+                $"{providerOptions.BaseUrl.Trim().TrimEnd('/')}/",
+                UriKind.Absolute,
+                out var providerBaseUri))
+        {
+            throw new ExternalProviderException(
+                "football-data.org base URL is invalid. Check ExternalProvider:BaseUrl.");
+        }
+
+        httpClient.DefaultRequestHeaders.Accept.Clear();
+        httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        httpClient.DefaultRequestHeaders.Remove("X-Auth-Token");
+        httpClient.DefaultRequestHeaders.Add("X-Auth-Token", providerOptions.ApiToken);
+
+        var matchesResponse = await GetJsonAsync<FootballDataCompetitionMatchesResponse>(
+            new Uri(
+                providerBaseUri,
+                $"competitions/{Uri.EscapeDataString(competitionCode)}/matches?season={season}").AbsoluteUri,
+            cancellationToken);
+        var matches = matchesResponse?.Matches ?? [];
+
+        if (matches.Count == 0)
+        {
+            throw new ExternalProviderException(
+                "football-data.org returned no matches for the selected tournament.");
+        }
+
+        var standingsResponse = await TryGetStandingsAsync(
+            providerBaseUri,
+            competitionCode,
+            season,
+            cancellationToken);
+        var totalStanding = standingsResponse?.Standings?
+            .FirstOrDefault(standing =>
+                string.Equals(standing.Type, "TOTAL", StringComparison.OrdinalIgnoreCase));
+        var teamsById = new Dictionary<int, TournamentTeamResponse>();
+
+        foreach (var match in matches)
+        {
+            AddTournamentTeam(teamsById, match.HomeTeam);
+            AddTournamentTeam(teamsById, match.AwayTeam);
+        }
+
+        foreach (var row in totalStanding?.Table ?? [])
+        {
+            AddTournamentTeam(teamsById, row.Team);
+        }
+
+        var response = new TournamentDataResponse
+        {
+            CompetitionCode = competitionCode,
+            Season = season,
+            Format = competitionCode == "WC"
+                ? "WORLD_CUP_2026"
+                : "CHAMPIONS_LEAGUE_KNOCKOUT",
+            FromCache = false,
+            SourceFetchedAtUtc = DateTime.UtcNow,
+            Teams = teamsById.Values
+                .OrderBy(team => team.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            Matches = matches
+                .OrderBy(match => ParseNullableUtcDate(match.UtcDate))
+                .Select(MapTournamentMatch)
+                .ToList(),
+            Standings = (totalStanding?.Table ?? [])
+                .Where(row => row.Team.Id is > 0 && !string.IsNullOrWhiteSpace(row.Team.Name))
+                .OrderBy(row => row.Position)
+                .Select(row => new TournamentStandingResponse
+                {
+                    Position = row.Position,
+                    TeamId = row.Team.Id!.Value,
+                    TeamName = row.Team.Name!.Trim(),
+                    TeamTla = (row.Team.Tla ?? row.Team.ShortName ?? string.Empty).Trim(),
+                    PlayedGames = row.PlayedGames,
+                    Won = row.Won,
+                    Draw = row.Draw,
+                    Lost = row.Lost,
+                    Points = row.Points,
+                    GoalsFor = row.GoalsFor,
+                    GoalsAgainst = row.GoalsAgainst,
+                    GoalDifference = row.GoalDifference
+                })
+                .ToList()
+        };
+
+        AssignTournamentDisplayCodes(response.Teams);
+
+        if (competitionCode == "WC")
+        {
+            response.ThirdPlaceTargetGroups = ["A", "B", "D", "E", "G", "I", "K", "L"];
+            response.ThirdPlaceAssignments = new Dictionary<string, string>(
+                WorldCupThirdPlaceMatrix.GetAll(),
+                StringComparer.Ordinal);
+        }
+
+        return response;
+    }
+
+    private static void AddTournamentTeam(
+        IDictionary<int, TournamentTeamResponse> teamsById,
+        FootballDataTeamReference? team)
+    {
+        if (!IsResolvedTeam(team) || teamsById.ContainsKey(team!.Id!.Value))
+        {
+            return;
+        }
+
+        teamsById[team.Id.Value] = new TournamentTeamResponse
+        {
+            ProviderId = team.Id.Value,
+            Name = team.Name!.Trim(),
+            ShortName = (team.ShortName ?? team.Name).Trim(),
+            Tla = (team.Tla ?? team.ShortName ?? team.Name).Trim(),
+            CrestUrl = team.Crest
+        };
+    }
+
+    private static TournamentMatchResponse MapTournamentMatch(FootballDataMatch match)
+        => new()
+        {
+            ProviderId = match.Id,
+            UtcDate = ParseNullableUtcDate(match.UtcDate),
+            Status = match.Status ?? string.Empty,
+            Stage = match.Stage ?? string.Empty,
+            Group = match.Group,
+            Matchday = match.Matchday,
+            HomeTeamId = match.HomeTeam?.Id,
+            HomeTeamName = match.HomeTeam?.Name,
+            HomeTeamTla = match.HomeTeam?.Tla ?? match.HomeTeam?.ShortName,
+            AwayTeamId = match.AwayTeam?.Id,
+            AwayTeamName = match.AwayTeam?.Name,
+            AwayTeamTla = match.AwayTeam?.Tla ?? match.AwayTeam?.ShortName,
+            HomeScore = match.Score?.FullTime?.Home,
+            AwayScore = match.Score?.FullTime?.Away,
+            Winner = match.Score?.Winner
+        };
 
     private async Task<ExternalImportPayload> FetchFromSofaScoreGoogleWithFallbackAsync(
         ExternalProviderOptions providerOptions,
+        string competitionCode,
+        int season,
         CancellationToken cancellationToken)
     {
         var issues = new List<string>();
@@ -168,7 +442,11 @@ public sealed class ExternalSportsDataService(
         {
             try
             {
-                var payload = await FetchFromFootballDataAsync(providerOptions, cancellationToken);
+                var payload = await FetchFromFootballDataAsync(
+                    providerOptions,
+                    competitionCode,
+                    season,
+                    cancellationToken);
                 if (HasSeedData(payload))
                 {
                     return payload;
@@ -186,7 +464,7 @@ public sealed class ExternalSportsDataService(
             }
         }
 
-        throw new InvalidOperationException(
+        throw new ExternalProviderException(
             "The real import did not return any data. " +
             string.Join(" ",
                 issues
@@ -196,36 +474,46 @@ public sealed class ExternalSportsDataService(
 
     private async Task<ExternalImportPayload> FetchFromFootballDataAsync(
         ExternalProviderOptions providerOptions,
+        string competitionCode,
+        int season,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(providerOptions.ApiToken))
         {
-            throw new InvalidOperationException(
+            throw new ExternalProviderException(
                 "football-data.org token is missing. Configure ExternalProvider:ApiToken or the environment variable ExternalProvider__ApiToken.");
         }
 
-        httpClient.BaseAddress = new Uri(providerOptions.BaseUrl);
+        if (!Uri.TryCreate(
+                $"{providerOptions.BaseUrl.Trim().TrimEnd('/')}/",
+                UriKind.Absolute,
+                out var providerBaseUri))
+        {
+            throw new ExternalProviderException(
+                "football-data.org base URL is invalid. Check ExternalProvider:BaseUrl.");
+        }
+
         httpClient.DefaultRequestHeaders.Accept.Clear();
         httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         httpClient.DefaultRequestHeaders.Remove("X-Auth-Token");
         httpClient.DefaultRequestHeaders.Add("X-Auth-Token", providerOptions.ApiToken);
 
-        var season = providerOptions.Season > 0 ? providerOptions.Season : DateTime.UtcNow.Year;
-        var competitionCode = providerOptions.CompetitionCode.Trim().ToUpperInvariant();
         var startDate = DateOnly.FromDateTime(DateTime.UtcNow.Date.AddDays(-Math.Abs(providerOptions.WindowPastDays)));
         var endDateExclusive = DateOnly.FromDateTime(DateTime.UtcNow.Date.AddDays(Math.Abs(providerOptions.WindowFutureDays) + 1));
 
         var teamsResponse = await GetJsonAsync<FootballDataCompetitionTeamsResponse>(
-            $"competitions/{Uri.EscapeDataString(competitionCode)}/teams?season={season}",
+            new Uri(
+                providerBaseUri,
+                $"competitions/{Uri.EscapeDataString(competitionCode)}/teams?season={season}").AbsoluteUri,
             cancellationToken);
 
         var competitionTeams = teamsResponse?.Teams?
-            .Where(team => team.Id > 0 && !string.IsNullOrWhiteSpace(team.Name))
+            .Where(IsResolvedTeam)
             .ToList();
 
         if (competitionTeams is null || competitionTeams.Count == 0)
         {
-            throw new InvalidOperationException("No teams were returned by football-data.org for the selected competition.");
+            throw new ExternalProviderException("No teams were returned by football-data.org for the selected competition.");
         }
 
         var payload = new ExternalImportPayload();
@@ -237,13 +525,18 @@ public sealed class ExternalSportsDataService(
             EnsureTeamMapping(teamMappings, payload, usedShortCodes, team);
         }
 
-        var standingsResponse = await TryGetStandingsAsync(competitionCode, season, cancellationToken);
+        var standingsResponse = await TryGetStandingsAsync(
+            providerBaseUri,
+            competitionCode,
+            season,
+            cancellationToken);
         var totalStanding = standingsResponse?.Standings?
             .FirstOrDefault(standing => string.Equals(standing.Type, "TOTAL", StringComparison.OrdinalIgnoreCase));
 
         foreach (var entry in totalStanding?.Table ?? [])
         {
-            if (!teamMappings.TryGetValue(entry.Team.Id, out var mapping))
+            if (entry.Team.Id is not int teamId ||
+                !teamMappings.TryGetValue(teamId, out var mapping))
             {
                 continue;
             }
@@ -270,12 +563,14 @@ public sealed class ExternalSportsDataService(
         }
 
         var matchesResponse = await GetJsonAsync<FootballDataCompetitionMatchesResponse>(
-            $"competitions/{Uri.EscapeDataString(competitionCode)}/matches?season={season}&dateFrom={startDate:yyyy-MM-dd}&dateTo={endDateExclusive:yyyy-MM-dd}",
+            new Uri(
+                providerBaseUri,
+                $"competitions/{Uri.EscapeDataString(competitionCode)}/matches?season={season}&dateFrom={startDate:yyyy-MM-dd}&dateTo={endDateExclusive:yyyy-MM-dd}").AbsoluteUri,
             cancellationToken);
 
         var matches = matchesResponse?.Matches?
-            .Where(match => match.HomeTeam is not null &&
-                            match.AwayTeam is not null)
+            .Where(match => IsResolvedTeam(match.HomeTeam) &&
+                            IsResolvedTeam(match.AwayTeam))
             .OrderByDescending(match => ParseUtcDate(match.UtcDate))
             .Take(Math.Max(providerOptions.MaxMatches, 1))
             .ToList() ?? [];
@@ -300,8 +595,8 @@ public sealed class ExternalSportsDataService(
                 MatchDateUtc = matchDateUtc,
                 Competition = match.Competition?.Name ?? competitionCode,
                 Venue = match.Venue ?? "Unknown venue",
-                HomeScore = match.Score?.FullTime?.Home ?? 0,
-                AwayScore = match.Score?.FullTime?.Away ?? 0
+                HomeScore = match.Score?.FullTime?.Home,
+                AwayScore = match.Score?.FullTime?.Away
             });
         }
 
@@ -387,7 +682,7 @@ public sealed class ExternalSportsDataService(
                 ? "Google search did not produce any parsable fixtures."
                 : "Google search supplement is disabled.";
 
-            throw new InvalidOperationException(
+            throw new ExternalProviderException(
                 $"{sofaUnavailableReason ?? "SofaScore did not return fixtures for the configured league and date window."} {googleDetail}");
         }
 
@@ -405,6 +700,7 @@ public sealed class ExternalSportsDataService(
     }
 
     private async Task<FootballDataStandingsResponse?> TryGetStandingsAsync(
+        Uri providerBaseUri,
         string competitionCode,
         int season,
         CancellationToken cancellationToken)
@@ -412,7 +708,9 @@ public sealed class ExternalSportsDataService(
         try
         {
             return await GetJsonAsync<FootballDataStandingsResponse>(
-                $"competitions/{Uri.EscapeDataString(competitionCode)}/standings?season={season}",
+                new Uri(
+                    providerBaseUri,
+                    $"competitions/{Uri.EscapeDataString(competitionCode)}/standings?season={season}").AbsoluteUri,
                 cancellationToken);
         }
         catch
@@ -427,29 +725,75 @@ public sealed class ExternalSportsDataService(
         ISet<string> usedShortCodes,
         FootballDataTeamReference team)
     {
-        if (mappings.TryGetValue(team.Id, out var existing))
+        if (team.Id is not int teamId ||
+            teamId <= 0 ||
+            string.IsNullOrWhiteSpace(team.Name))
+        {
+            throw new ExternalProviderException(
+                "football-data.org returned a match with an unresolved team.");
+        }
+
+        if (mappings.TryGetValue(teamId, out var existing))
         {
             return existing;
         }
 
-        var teamName = team.Name ?? $"Team {team.Id}";
+        var teamName = team.Name.Trim();
         var shortCode = BuildShortCode(team.Tla ?? team.ShortName, teamName, usedShortCodes);
         var country = team.Area?.Name ?? "Unknown";
-        var coachName = "Unknown";
+        var coachName = team.Coach?.Name;
+        if (string.IsNullOrWhiteSpace(coachName))
+        {
+            coachName = team.Staff?
+                .FirstOrDefault(person =>
+                    person.Position?.Contains("coach", StringComparison.OrdinalIgnoreCase) == true ||
+                    person.Position?.Contains("manager", StringComparison.OrdinalIgnoreCase) == true)
+                ?.Name;
+        }
 
         payload.Teams.Add(new TeamSeed
         {
             Name = teamName,
             ShortCode = shortCode,
             Country = country,
-            CoachName = coachName,
+            CoachName = string.IsNullOrWhiteSpace(coachName) ? "Unknown" : coachName.Trim(),
             CrestUrl = team.Crest
         });
 
-        var mapping = new TeamMapping(team.Id, teamName, shortCode);
-        mappings[team.Id] = mapping;
+        foreach (var player in team.Squad ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(player.Name) ||
+                !DateOnly.TryParse(player.DateOfBirth, CultureInfo.InvariantCulture, DateTimeStyles.None, out var birthDate))
+            {
+                continue;
+            }
+
+            var alreadyIncluded = payload.Players.Any(existingPlayer =>
+                string.Equals(existingPlayer.FullName, player.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(existingPlayer.TeamShortCode, shortCode, StringComparison.OrdinalIgnoreCase));
+
+            if (alreadyIncluded)
+            {
+                continue;
+            }
+
+            payload.Players.Add(new PlayerSeed
+            {
+                FullName = player.Name.Trim(),
+                Position = string.IsNullOrWhiteSpace(player.Position) ? "Unknown" : player.Position.Trim(),
+                ShirtNumber = player.ShirtNumber ?? 0,
+                BirthDate = birthDate,
+                TeamShortCode = shortCode
+            });
+        }
+
+        var mapping = new TeamMapping(teamId, teamName, shortCode);
+        mappings[teamId] = mapping;
         return mapping;
     }
+
+    private static bool IsResolvedTeam(FootballDataTeamReference? team)
+        => team?.Id is > 0 && !string.IsNullOrWhiteSpace(team.Name);
 
     private static ExternalImportPayload BuildSamplePayload()
     {
@@ -505,37 +849,36 @@ public sealed class ExternalSportsDataService(
     }
 
     private static string BuildShortCode(string? providedShortCode, string teamName, ISet<string> usedShortCodes)
+        => TeamCodeUtility.CreateUnique(providedShortCode, teamName, usedShortCodes);
+
+    private static void AssignTournamentDisplayCodes(IReadOnlyCollection<TournamentTeamResponse> teams)
     {
-        var candidate = new string((providedShortCode ?? string.Empty)
-            .Where(char.IsLetterOrDigit)
-            .Take(5)
-            .ToArray())
-            .ToUpperInvariant();
+        var tlaCounts = teams
+            .Select(team => TeamCodeUtility.Normalize(team.Tla))
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .GroupBy(code => code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
 
-        if (string.IsNullOrWhiteSpace(candidate))
+        var usedCodes = new HashSet<string>(
+            tlaCounts.Where(entry => entry.Value == 1).Select(entry => entry.Key),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var team in teams)
         {
-            candidate = new string(teamName
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Select(part => part[0])
-                .Take(3)
-                .ToArray())
-                .ToUpperInvariant();
-        }
+            var normalizedTla = TeamCodeUtility.Normalize(team.Tla);
+            if (!string.IsNullOrWhiteSpace(normalizedTla) &&
+                tlaCounts.TryGetValue(normalizedTla, out var count) &&
+                count == 1)
+            {
+                team.DisplayCode = normalizedTla;
+                continue;
+            }
 
-        if (string.IsNullOrWhiteSpace(candidate))
-        {
-            candidate = "TEAM";
+            team.DisplayCode = TeamCodeUtility.CreateUnique(
+                null,
+                string.IsNullOrWhiteSpace(team.ShortName) ? team.Name : team.ShortName,
+                usedCodes);
         }
-
-        var unique = candidate;
-        var suffix = 1;
-        while (!usedShortCodes.Add(unique))
-        {
-            unique = $"{candidate[..Math.Min(candidate.Length, 3)]}{suffix}";
-            suffix++;
-        }
-
-        return unique;
     }
 
     private static DateTime ParseUtcDate(string? utcDate)
@@ -547,6 +890,17 @@ public sealed class ExternalSportsDataService(
             out var parsed)
             ? parsed
             : DateTime.UtcNow;
+    }
+
+    private static DateTime? ParseNullableUtcDate(string? utcDate)
+    {
+        return DateTime.TryParse(
+            utcDate,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+            out var parsed)
+            ? parsed
+            : null;
     }
 
     private void ConfigureDefaultBrowserHeaders()
@@ -578,7 +932,7 @@ public sealed class ExternalSportsDataService(
 
         if (tournament is null)
         {
-            throw new InvalidOperationException($"Could not resolve SofaScore tournament id for league '{providerOptions.LeagueName}'.");
+            throw new ExternalProviderException($"Could not resolve SofaScore tournament id for league '{providerOptions.LeagueName}'.");
         }
 
         return tournament.Id;
@@ -608,8 +962,8 @@ public sealed class ExternalSportsDataService(
                 MatchDateUtc = DateTimeOffset.FromUnixTimeSeconds(match.StartTimestamp).UtcDateTime,
                 Competition = match.Tournament?.UniqueTournament?.Name ?? providerOptions.LeagueName,
                 Venue = "SofaScore schedule",
-                HomeScore = match.HomeScore?.Current ?? 0,
-                AwayScore = match.AwayScore?.Current ?? 0,
+                HomeScore = match.HomeScore?.Current,
+                AwayScore = match.AwayScore?.Current,
                 CountryName = match.Tournament?.Category?.Name ?? "Unknown"
             })
             .ToList() ?? [];
@@ -623,6 +977,7 @@ public sealed class ExternalSportsDataService(
         try
         {
             var query = Uri.EscapeDataString($"{providerOptions.LeagueName} fixtures {date:yyyy-MM-dd}");
+            await WaitForRequestSlotAsync(cancellationToken);
             var html = await httpClient.GetStringAsync(
                 $"{providerOptions.GoogleSearchBaseUrl}?hl=en&q={query}",
                 cancellationToken);
@@ -766,6 +1121,28 @@ public sealed class ExternalSportsDataService(
 
     private async Task<T?> GetJsonAsync<T>(string requestUri, CancellationToken cancellationToken)
     {
+        const int maxAttempts = 3;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                return await GetJsonOnceAsync<T>(requestUri, cancellationToken);
+            }
+            catch (HttpRequestException exception)
+                when (attempt < maxAttempts && ShouldRetry(exception.StatusCode))
+            {
+                var delay = TimeSpan.FromMilliseconds(250 * Math.Pow(2, attempt - 1));
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
+
+        throw new ExternalProviderException("The external request retry loop ended unexpectedly.");
+    }
+
+    private async Task<T?> GetJsonOnceAsync<T>(string requestUri, CancellationToken cancellationToken)
+    {
+        await WaitForRequestSlotAsync(cancellationToken);
         using var response = await httpClient.GetAsync(requestUri, cancellationToken);
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -786,6 +1163,192 @@ public sealed class ExternalSportsDataService(
 
         return JsonSerializer.Deserialize<T>(responseBody);
     }
+
+    private async Task<ExternalImportPayload?> TryGetCachedPayloadAsync(
+        string cacheKey,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await dbContext.ExternalImportSnapshots
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.CacheKey == cacheKey, cancellationToken);
+
+        if (snapshot is null || snapshot.ExpiresAtUtc <= DateTime.UtcNow)
+        {
+            return null;
+        }
+
+        try
+        {
+            var payload = JsonSerializer.Deserialize<ExternalImportPayload>(snapshot.PayloadJson);
+            if (payload is null || !HasSeedData(payload))
+            {
+                return null;
+            }
+
+            payload.FromCache = true;
+            payload.SourceFetchedAtUtc = snapshot.FetchedAtUtc;
+            return payload;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task SaveCachedPayloadAsync(
+        string cacheKey,
+        ExternalProviderOptions providerOptions,
+        ExternalImportPayload payload,
+        CancellationToken cancellationToken)
+    {
+        if (providerOptions.CacheDurationMinutes <= 0)
+        {
+            return;
+        }
+
+        var fetchedAtUtc = DateTime.UtcNow;
+        payload.FromCache = false;
+        payload.SourceFetchedAtUtc = fetchedAtUtc;
+        var snapshot = await dbContext.ExternalImportSnapshots
+            .SingleOrDefaultAsync(item => item.CacheKey == cacheKey, cancellationToken);
+
+        if (snapshot is null)
+        {
+            snapshot = new ExternalImportSnapshot { CacheKey = cacheKey };
+            await dbContext.ExternalImportSnapshots.AddAsync(snapshot, cancellationToken);
+        }
+
+        snapshot.Provider = providerOptions.Provider.Trim();
+        snapshot.PayloadJson = JsonSerializer.Serialize(payload);
+        snapshot.FetchedAtUtc = fetchedAtUtc;
+        snapshot.ExpiresAtUtc = fetchedAtUtc.AddMinutes(providerOptions.CacheDurationMinutes);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<TournamentDataResponse?> TryGetCachedTournamentAsync(
+        string cacheKey,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await dbContext.ExternalImportSnapshots
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.CacheKey == cacheKey, cancellationToken);
+
+        if (snapshot is null || snapshot.ExpiresAtUtc <= DateTime.UtcNow)
+        {
+            return null;
+        }
+
+        try
+        {
+            var tournament = JsonSerializer.Deserialize<TournamentDataResponse>(snapshot.PayloadJson);
+            if (tournament is null || tournament.Matches.Count == 0)
+            {
+                return null;
+            }
+
+            AssignTournamentDisplayCodes(tournament.Teams);
+            tournament.FromCache = true;
+            tournament.SourceFetchedAtUtc = snapshot.FetchedAtUtc;
+            return tournament;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private async Task SaveCachedTournamentAsync(
+        string cacheKey,
+        ExternalProviderOptions providerOptions,
+        TournamentDataResponse tournament,
+        CancellationToken cancellationToken)
+    {
+        var fetchedAtUtc = tournament.SourceFetchedAtUtc ?? DateTime.UtcNow;
+        tournament.FromCache = false;
+        tournament.SourceFetchedAtUtc = fetchedAtUtc;
+
+        if (providerOptions.CacheDurationMinutes <= 0)
+        {
+            return;
+        }
+
+        var snapshot = await dbContext.ExternalImportSnapshots
+            .SingleOrDefaultAsync(item => item.CacheKey == cacheKey, cancellationToken);
+
+        if (snapshot is null)
+        {
+            snapshot = new ExternalImportSnapshot { CacheKey = cacheKey };
+            await dbContext.ExternalImportSnapshots.AddAsync(snapshot, cancellationToken);
+        }
+
+        snapshot.Provider = providerOptions.Provider.Trim();
+        snapshot.PayloadJson = JsonSerializer.Serialize(tournament);
+        snapshot.FetchedAtUtc = fetchedAtUtc;
+        snapshot.ExpiresAtUtc = fetchedAtUtc.AddMinutes(providerOptions.CacheDurationMinutes);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string BuildCacheKey(
+        ExternalProviderOptions providerOptions,
+        string competitionCode,
+        int season)
+    {
+        return string.Join(
+            '|',
+            providerOptions.Provider.Trim().ToUpperInvariant(),
+            providerOptions.BaseUrl.Trim().TrimEnd('/').ToUpperInvariant(),
+            competitionCode,
+            season,
+            providerOptions.WindowPastDays,
+            providerOptions.WindowFutureDays,
+            providerOptions.MaxMatches,
+            providerOptions.SofaScoreUniqueTournamentId,
+            providerOptions.UseGoogleSupplement);
+    }
+
+    private static string BuildTournamentCacheKey(
+        ExternalProviderOptions providerOptions,
+        string competitionCode,
+        int season)
+        => string.Join(
+            '|',
+            "TOURNAMENT_V1",
+            providerOptions.Provider.Trim().ToUpperInvariant(),
+            providerOptions.BaseUrl.Trim().TrimEnd('/').ToUpperInvariant(),
+            competitionCode,
+            season);
+
+    private async Task WaitForRequestSlotAsync(CancellationToken cancellationToken)
+    {
+        var minimumInterval = TimeSpan.FromSeconds(
+            Math.Max((double)options.Value.MinimumRequestIntervalSeconds, 0));
+
+        if (minimumInterval <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        await RequestGate.WaitAsync(cancellationToken);
+        try
+        {
+            var elapsed = DateTime.UtcNow - lastExternalRequestAtUtc;
+            if (elapsed < minimumInterval)
+            {
+                await Task.Delay(minimumInterval - elapsed, cancellationToken);
+            }
+
+            lastExternalRequestAtUtc = DateTime.UtcNow;
+        }
+        finally
+        {
+            RequestGate.Release();
+        }
+    }
+
+    private static bool ShouldRetry(HttpStatusCode? statusCode)
+        => statusCode is null ||
+           statusCode == HttpStatusCode.TooManyRequests ||
+           (int)statusCode >= 500;
 
     private static string ExtractRemoteErrorDetail(string responseBody)
     {
@@ -838,7 +1401,7 @@ public sealed class ExternalSportsDataService(
     {
         if (!HasSeedData(payload))
         {
-            throw new InvalidOperationException(
+            throw new ExternalProviderException(
                 $"Provider '{providerName}' returned no importable data. Check the external API configuration or use the sample import.");
         }
     }
@@ -866,7 +1429,7 @@ public sealed class ExternalSportsDataService(
     private sealed class FootballDataTeamReference
     {
         [JsonPropertyName("id")]
-        public int Id { get; set; }
+        public int? Id { get; set; }
 
         [JsonPropertyName("name")]
         public string? Name { get; set; }
@@ -882,6 +1445,30 @@ public sealed class ExternalSportsDataService(
 
         [JsonPropertyName("area")]
         public FootballDataArea? Area { get; set; }
+
+        [JsonPropertyName("coach")]
+        public FootballDataPerson? Coach { get; set; }
+
+        [JsonPropertyName("squad")]
+        public List<FootballDataPerson>? Squad { get; set; }
+
+        [JsonPropertyName("staff")]
+        public List<FootballDataPerson>? Staff { get; set; }
+    }
+
+    private sealed class FootballDataPerson
+    {
+        [JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [JsonPropertyName("position")]
+        public string? Position { get; set; }
+
+        [JsonPropertyName("dateOfBirth")]
+        public string? DateOfBirth { get; set; }
+
+        [JsonPropertyName("shirtNumber")]
+        public int? ShirtNumber { get; set; }
     }
 
     private sealed class FootballDataArea
@@ -898,8 +1485,23 @@ public sealed class ExternalSportsDataService(
 
     private sealed class FootballDataMatch
     {
+        [JsonPropertyName("id")]
+        public int Id { get; set; }
+
         [JsonPropertyName("utcDate")]
         public string? UtcDate { get; set; }
+
+        [JsonPropertyName("status")]
+        public string? Status { get; set; }
+
+        [JsonPropertyName("stage")]
+        public string? Stage { get; set; }
+
+        [JsonPropertyName("group")]
+        public string? Group { get; set; }
+
+        [JsonPropertyName("matchday")]
+        public int? Matchday { get; set; }
 
         [JsonPropertyName("homeTeam")]
         public FootballDataTeamReference? HomeTeam { get; set; }
@@ -925,6 +1527,9 @@ public sealed class ExternalSportsDataService(
 
     private sealed class FootballDataScore
     {
+        [JsonPropertyName("winner")]
+        public string? Winner { get; set; }
+
         [JsonPropertyName("fullTime")]
         public FootballDataScoreResult? FullTime { get; set; }
     }
@@ -960,6 +1565,27 @@ public sealed class ExternalSportsDataService(
 
         [JsonPropertyName("points")]
         public int Points { get; set; }
+
+        [JsonPropertyName("playedGames")]
+        public int PlayedGames { get; set; }
+
+        [JsonPropertyName("won")]
+        public int Won { get; set; }
+
+        [JsonPropertyName("draw")]
+        public int Draw { get; set; }
+
+        [JsonPropertyName("lost")]
+        public int Lost { get; set; }
+
+        [JsonPropertyName("goalsFor")]
+        public int GoalsFor { get; set; }
+
+        [JsonPropertyName("goalsAgainst")]
+        public int GoalsAgainst { get; set; }
+
+        [JsonPropertyName("goalDifference")]
+        public int GoalDifference { get; set; }
 
         [JsonPropertyName("team")]
         public FootballDataTeamReference Team { get; set; } = new();
@@ -1042,8 +1668,8 @@ public sealed class ExternalSportsDataService(
         public DateTime MatchDateUtc { get; set; }
         public string Competition { get; set; } = string.Empty;
         public string Venue { get; set; } = string.Empty;
-        public int HomeScore { get; set; }
-        public int AwayScore { get; set; }
+        public int? HomeScore { get; set; }
+        public int? AwayScore { get; set; }
         public string CountryName { get; set; } = "Unknown";
     }
 }

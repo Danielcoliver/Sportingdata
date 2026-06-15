@@ -16,6 +16,7 @@ classDiagram
         +string ShortCode
         +string Country
         +string CoachName
+        +string CrestUrl
     }
 
     class Player {
@@ -34,8 +35,8 @@ classDiagram
         +DateTime MatchDateUtc
         +string Competition
         +string Venue
-        +int HomeScore
-        +int AwayScore
+        +int? HomeScore
+        +int? AwayScore
     }
 
     class Metric {
@@ -44,9 +45,18 @@ classDiagram
         +decimal Value
         +string Unit
         +MetricScope Scope
-        +Guid PlayerId
-        +Guid TeamId
-        +Guid MatchId
+        +Guid? PlayerId
+        +Guid? TeamId
+        +Guid? MatchId
+    }
+
+    class ExternalImportSnapshot {
+        +Guid Id
+        +string CacheKey
+        +string Provider
+        +string PayloadJson
+        +DateTime FetchedAtUtc
+        +DateTime ExpiresAtUtc
     }
 
     Team "1" --> "*" Player : has

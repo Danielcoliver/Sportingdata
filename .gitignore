@@ -7,5 +7,8 @@ TestResults/
 *.suo
 *.db
 *.log
+.env
+.env.*
+!.env.example
 .tmpobj/
 stitch_sportingdata_management_platform/

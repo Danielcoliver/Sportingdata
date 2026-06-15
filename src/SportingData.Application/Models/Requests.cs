@@ -78,10 +78,10 @@ public sealed class MatchRequest
     public string Venue { get; set; } = string.Empty;
 
     [Range(0, 99)]
-    public int HomeScore { get; set; }
+    public int? HomeScore { get; set; }
 
     [Range(0, 99)]
-    public int AwayScore { get; set; }
+    public int? AwayScore { get; set; }
 }
 
 public sealed class MetricRequest
@@ -119,4 +119,25 @@ public sealed class MetricFilter
     public Guid? TeamId { get; set; }
     public Guid? MatchId { get; set; }
     public string? Name { get; set; }
+}
+
+public sealed class RealImportRequest
+{
+    [Required, MaxLength(10)]
+    public string CompetitionCode { get; set; } = string.Empty;
+
+    [Range(1900, 2100)]
+    public int Season { get; set; }
+}
+
+public sealed class MetricSyncRequest
+{
+    [Required]
+    public Guid TeamId { get; set; }
+
+    [Range(0, 10)]
+    public int MaxMatches { get; set; } = 5;
+
+    public bool IncludeOverall { get; set; } = true;
+    public bool IncludeMatches { get; set; } = true;
 }

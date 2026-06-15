@@ -44,11 +44,11 @@ public sealed class AuthService(
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = await userRepository.GetByEmailAsync(normalizedEmail, cancellationToken)
-            ?? throw new ForbiddenException("Invalid credentials.");
+            ?? throw new UnauthorizedException("Invalid credentials.");
 
         if (!passwordService.VerifyPassword(user, user.PasswordHash, request.Password))
         {
-            throw new ForbiddenException("Invalid credentials.");
+            throw new UnauthorizedException("Invalid credentials.");
         }
 
         return BuildResponse(user);

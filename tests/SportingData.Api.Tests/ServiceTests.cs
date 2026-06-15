@@ -1,7 +1,10 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using SportingData.Api.Controllers;
+using SportingData.Api.Middleware;
 using SportingData.Api.Security;
 using SportingData.Application.Abstractions;
 using SportingData.Application.Common;
@@ -51,10 +54,33 @@ public sealed class ServiceTests
             Role = UserRole.Coach
         });
 
-        await Assert.ThrowsAsync<ForbiddenException>(() => service.LoginAsync(new LoginRequest
+        await Assert.ThrowsAsync<UnauthorizedException>(() => service.LoginAsync(new LoginRequest
         {
             Email = "coach@sportingdata.local",
             Password = "WrongPass1!"
+        }));
+    }
+
+    [Fact]
+    public async Task CreateTeam_ShouldRejectDuplicateShortCode()
+    {
+        await using var context = CreateContext();
+        var service = new TeamService(new TeamRepository(context), context);
+
+        await service.CreateAsync(new TeamRequest
+        {
+            Name = "Lions FC",
+            ShortCode = "LIO",
+            Country = "Brazil",
+            CoachName = "Marcos Silva"
+        });
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.CreateAsync(new TeamRequest
+        {
+            Name = "Lions Academy",
+            ShortCode = "lio",
+            Country = "Brazil",
+            CoachName = "Ana Costa"
         }));
     }
 
@@ -117,6 +143,50 @@ public sealed class ServiceTests
     }
 
     [Fact]
+    public async Task CreateMatch_ShouldAllowScheduledMatchWithoutScore()
+    {
+        await using var context = CreateContext();
+        var teamRepository = new TeamRepository(context);
+        var teamService = new TeamService(teamRepository, context);
+        var matchService = new MatchService(new MatchRepository(context), teamRepository, context);
+        var homeTeam = await CreateTeamAsync(teamService, "Lions FC", "LIO");
+        var awayTeam = await CreateTeamAsync(teamService, "Wolves United", "WOL");
+
+        var created = await matchService.CreateAsync(new MatchRequest
+        {
+            HomeTeamId = homeTeam.Id,
+            AwayTeamId = awayTeam.Id,
+            MatchDateUtc = DateTime.UtcNow.AddDays(2),
+            Competition = "State League",
+            Venue = "Central Arena"
+        });
+
+        Assert.Null(created.HomeScore);
+        Assert.Null(created.AwayScore);
+    }
+
+    [Fact]
+    public async Task CreateMatch_ShouldRejectPartialScore()
+    {
+        await using var context = CreateContext();
+        var teamRepository = new TeamRepository(context);
+        var teamService = new TeamService(teamRepository, context);
+        var matchService = new MatchService(new MatchRepository(context), teamRepository, context);
+        var homeTeam = await CreateTeamAsync(teamService, "Lions FC", "LIO");
+        var awayTeam = await CreateTeamAsync(teamService, "Wolves United", "WOL");
+
+        await Assert.ThrowsAsync<ConflictException>(() => matchService.CreateAsync(new MatchRequest
+        {
+            HomeTeamId = homeTeam.Id,
+            AwayTeamId = awayTeam.Id,
+            MatchDateUtc = DateTime.UtcNow.AddDays(2),
+            Competition = "State League",
+            Venue = "Central Arena",
+            HomeScore = 1
+        }));
+    }
+
+    [Fact]
     public async Task GetMetrics_ShouldFilterByTeam()
     {
         await using var context = CreateContext();
@@ -169,6 +239,45 @@ public sealed class ServiceTests
     }
 
     [Fact]
+    public async Task CreateMetric_ShouldRejectReferencesOutsideSelectedScope()
+    {
+        await using var context = CreateContext();
+        var teamRepository = new TeamRepository(context);
+        var playerRepository = new PlayerRepository(context);
+        var matchRepository = new MatchRepository(context);
+        var teamService = new TeamService(teamRepository, context);
+        var team = await CreateTeamAsync(teamService, "Lions FC", "LIO");
+        var player = new Player
+        {
+            FullName = "Ana Player",
+            Position = "Forward",
+            ShirtNumber = 9,
+            BirthDate = new DateOnly(2000, 1, 1),
+            TeamId = team.Id
+        };
+        await context.Players.AddAsync(player);
+        await context.SaveChangesAsync();
+
+        var metricService = new MetricService(
+            new MetricRepository(context),
+            playerRepository,
+            teamRepository,
+            matchRepository,
+            context);
+
+        await Assert.ThrowsAsync<ConflictException>(() => metricService.CreateAsync(new MetricRequest
+        {
+            Name = "Goals",
+            Value = 1,
+            Unit = "goals",
+            Scope = MetricScope.Player,
+            PlayerId = player.Id,
+            TeamId = team.Id,
+            RecordedAtUtc = DateTime.UtcNow
+        }));
+    }
+
+    [Fact]
     public async Task ImportAsync_ShouldRejectEmptyExternalPayload()
     {
         await using var context = CreateContext();
@@ -180,9 +289,40 @@ public sealed class ServiceTests
             new MetricRepository(context),
             context);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ImportAsync(false));
+        var exception = await Assert.ThrowsAsync<ExternalProviderException>(() => service.ImportAsync(false));
 
         Assert.Contains("returned no data", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ShouldNotEnrichSampleData()
+    {
+        await using var context = CreateContext();
+        var enrichmentService = new CountingPlayerProfileEnrichmentService();
+        var service = new ImportService(
+            new FakeExternalSportsDataService(new ExternalImportPayload
+            {
+                Teams =
+                [
+                    new TeamSeed
+                    {
+                        Name = "Sample FC",
+                        ShortCode = "SAM",
+                        Country = "Brazil",
+                        CoachName = "Sample Coach"
+                    }
+                ]
+            }),
+            new TeamRepository(context),
+            new PlayerRepository(context),
+            new MatchRepository(context),
+            new MetricRepository(context),
+            context,
+            enrichmentService);
+
+        await service.ImportAsync(true);
+
+        Assert.Equal(0, enrichmentService.CallCount);
     }
 
     [Fact]
@@ -269,6 +409,196 @@ public sealed class ServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_ShouldNotOverwriteAnotherTeamWhenShortCodeCollides()
+    {
+        await using var context = CreateContext();
+        var bayern = new Team
+        {
+            Name = "FC Bayern München",
+            ShortCode = "FCB",
+            Country = "Germany",
+            CoachName = "Vincent Kompany",
+            CrestUrl = "https://crests.example/bayern.png"
+        };
+        await context.Teams.AddAsync(bayern);
+        await context.SaveChangesAsync();
+
+        var payload = new ExternalImportPayload
+        {
+            Teams =
+            [
+                new TeamSeed
+                {
+                    Name = "FC Barcelona",
+                    ShortCode = "FCB",
+                    Country = "Spain",
+                    CoachName = "Hansi Flick",
+                    CrestUrl = "https://crests.example/barcelona.png"
+                }
+            ],
+            Players =
+            [
+                new PlayerSeed
+                {
+                    FullName = "Barcelona Player",
+                    Position = "Forward",
+                    ShirtNumber = 9,
+                    BirthDate = new DateOnly(2000, 1, 1),
+                    TeamShortCode = "FCB"
+                }
+            ],
+            Metrics =
+            [
+                new MetricSeed
+                {
+                    Name = "LeaguePoints",
+                    Value = 12,
+                    Unit = "points",
+                    Scope = MetricScope.Team,
+                    TeamShortCode = "FCB",
+                    RecordedAtUtc = DateTime.UtcNow
+                }
+            ]
+        };
+
+        var service = CreateImportService(context, payload);
+
+        await service.ImportAsync(false);
+
+        var teams = await context.Teams.OrderBy(team => team.Name).ToListAsync();
+        var persistedBayern = teams.Single(team => team.Name == bayern.Name);
+        var barcelona = teams.Single(team => team.Name == "FC Barcelona");
+        var player = await context.Players.SingleAsync();
+        var metric = await context.Metrics.SingleAsync();
+
+        Assert.Equal("FCB", persistedBayern.ShortCode);
+        Assert.Equal("Vincent Kompany", persistedBayern.CoachName);
+        Assert.Equal("https://crests.example/bayern.png", persistedBayern.CrestUrl);
+        Assert.Equal("BAR", barcelona.ShortCode);
+        Assert.Equal(barcelona.Id, player.TeamId);
+        Assert.Equal(barcelona.Id, metric.TeamId);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ShouldMatchExistingTeamByNameWhenProviderCodeChanges()
+    {
+        await using var context = CreateContext();
+        var barcelona = new Team
+        {
+            Name = "FC Barcelona",
+            ShortCode = "BAR",
+            Country = "Spain",
+            CoachName = "Old Coach",
+            CrestUrl = "https://crests.example/old.png"
+        };
+        await context.Teams.AddAsync(barcelona);
+        await context.SaveChangesAsync();
+
+        var payload = new ExternalImportPayload
+        {
+            Teams =
+            [
+                new TeamSeed
+                {
+                    Name = "FC Barcelona",
+                    ShortCode = "FCB",
+                    Country = "Spain",
+                    CoachName = "Hansi Flick",
+                    CrestUrl = "https://crests.example/barcelona.png"
+                }
+            ]
+        };
+
+        var service = CreateImportService(context, payload);
+
+        await service.ImportAsync(false);
+
+        var persisted = await context.Teams.SingleAsync();
+        Assert.Equal(barcelona.Id, persisted.Id);
+        Assert.Equal("BAR", persisted.ShortCode);
+        Assert.Equal("Hansi Flick", persisted.CoachName);
+        Assert.Equal("https://crests.example/barcelona.png", persisted.CrestUrl);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ShouldReportDistinctKnownCoaches()
+    {
+        await using var context = CreateContext();
+        var payload = new ExternalImportPayload
+        {
+            Teams =
+            [
+                new TeamSeed { Name = "Lions FC", ShortCode = "LIO", Country = "Brazil", CoachName = "Ana Costa" },
+                new TeamSeed { Name = "Wolves FC", ShortCode = "WOL", Country = "Brazil", CoachName = "Ana Costa" },
+                new TeamSeed { Name = "Bears FC", ShortCode = "BEA", Country = "Brazil", CoachName = "Unknown" }
+            ]
+        };
+        var service = new ImportService(
+            new FakeExternalSportsDataService(payload),
+            new TeamRepository(context),
+            new PlayerRepository(context),
+            new MatchRepository(context),
+            new MetricRepository(context),
+            context);
+
+        var summary = await service.ImportAsync(false);
+
+        Assert.Equal(1, summary.CoachesFound);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ShouldStoreOnlyTheReferenceRequiredByMetricScope()
+    {
+        await using var context = CreateContext();
+        var payload = new ExternalImportPayload
+        {
+            Teams =
+            [
+                new TeamSeed
+                {
+                    Name = "Lions FC",
+                    ShortCode = "LIO",
+                    Country = "Brazil",
+                    CoachName = "Marcos Silva"
+                }
+            ],
+            Players =
+            [
+                new PlayerSeed
+                {
+                    FullName = "Ana Player",
+                    Position = "Forward",
+                    ShirtNumber = 9,
+                    BirthDate = new DateOnly(2000, 1, 1),
+                    TeamShortCode = "LIO"
+                }
+            ],
+            Metrics =
+            [
+                new MetricSeed
+                {
+                    Name = "Goals",
+                    Value = 2,
+                    Unit = "goals",
+                    Scope = MetricScope.Player,
+                    PlayerName = "Ana Player",
+                    TeamShortCode = "LIO",
+                    RecordedAtUtc = DateTime.UtcNow
+                }
+            ]
+        };
+
+        var service = CreateImportService(context, payload);
+
+        await service.ImportAsync(false);
+
+        var metric = await context.Metrics.SingleAsync();
+        Assert.NotNull(metric.PlayerId);
+        Assert.Null(metric.TeamId);
+        Assert.Null(metric.MatchId);
+    }
+
+    [Fact]
     public async Task ImportAsync_ShouldArchiveExistingDuplicateTeamMetrics()
     {
         await using var context = CreateContext();
@@ -329,11 +659,85 @@ public sealed class ServiceTests
         await service.ImportAsync(false);
 
         var activeMetrics = await context.Metrics.Where(metric => !metric.IsArchived).ToListAsync();
-        var archivedMetrics = await context.Metrics.Where(metric => metric.IsArchived).ToListAsync();
+        var archivedMetrics = await context.Metrics
+            .IgnoreQueryFilters()
+            .Where(metric => metric.IsArchived)
+            .ToListAsync();
 
         Assert.Single(activeMetrics);
         Assert.Single(archivedMetrics);
         Assert.Equal(60, activeMetrics[0].Value);
+    }
+
+    [Fact]
+    public async Task ImportAsync_ShouldUpdateExistingPlayerWithEnrichedProfileWithoutDuplicating()
+    {
+        await using var context = CreateContext();
+        var team = new Team
+        {
+            Name = "Lions FC",
+            ShortCode = "LIO",
+            Country = "Brazil",
+            CoachName = "Coach"
+        };
+        var player = new Player
+        {
+            FullName = "Ana Player",
+            Position = "Forward",
+            ShirtNumber = 9,
+            BirthDate = new DateOnly(2000, 1, 1),
+            Team = team
+        };
+        await context.AddRangeAsync(team, player);
+        await context.SaveChangesAsync();
+
+        var payload = new ExternalImportPayload
+        {
+            Teams =
+            [
+                new TeamSeed
+                {
+                    Name = team.Name,
+                    ShortCode = team.ShortCode,
+                    Country = team.Country,
+                    CoachName = team.CoachName
+                }
+            ],
+            Players =
+            [
+                new PlayerSeed
+                {
+                    FullName = player.FullName,
+                    Position = player.Position,
+                    ShirtNumber = player.ShirtNumber,
+                    BirthDate = player.BirthDate,
+                    TeamShortCode = team.ShortCode,
+                    SofaScorePlayerId = 12345,
+                    Nationality = "Brazil",
+                    HeightCm = 170,
+                    PreferredFoot = "Left"
+                }
+            ]
+        };
+
+        var service = new ImportService(
+            new FakeExternalSportsDataService(payload),
+            new TeamRepository(context),
+            new PlayerRepository(context),
+            new MatchRepository(context),
+            new MetricRepository(context),
+            context,
+            new FakePlayerProfileEnrichmentService(1));
+
+        var summary = await service.ImportAsync(false);
+
+        var persistedPlayer = await context.Players.SingleAsync();
+        Assert.Equal(0, summary.PlayersImported);
+        Assert.Equal(1, summary.PlayersEnriched);
+        Assert.Equal(12345, persistedPlayer.SofaScorePlayerId);
+        Assert.Equal("Brazil", persistedPlayer.Nationality);
+        Assert.Equal(170, persistedPlayer.HeightCm);
+        Assert.Equal("Left", persistedPlayer.PreferredFoot);
     }
 
     [Theory]
@@ -370,6 +774,44 @@ public sealed class ServiceTests
         Assert.Equal(AppPolicies.AdministratorOnly, authorizeAttribute!.Policy);
     }
 
+    [Fact]
+    public void TournamentsController_ShouldRequireAdministratorPolicy()
+    {
+        var authorizeAttribute = typeof(TournamentsController).GetCustomAttribute<AuthorizeAttribute>();
+
+        Assert.NotNull(authorizeAttribute);
+        Assert.Equal(AppPolicies.AdministratorOnly, authorizeAttribute!.Policy);
+    }
+
+    [Fact]
+    public void CompetitionCatalogEndpoint_ShouldAllowAnonymousAccess()
+    {
+        var method = typeof(ImportsController).GetMethod(nameof(ImportsController.GetCompetitions));
+
+        Assert.NotNull(method);
+        Assert.NotNull(method!.GetCustomAttribute<AllowAnonymousAttribute>());
+    }
+
+    [Theory]
+    [InlineData(typeof(BadRequestException), StatusCodes.Status400BadRequest)]
+    [InlineData(typeof(UnauthorizedException), StatusCodes.Status401Unauthorized)]
+    [InlineData(typeof(ForbiddenException), StatusCodes.Status403Forbidden)]
+    public async Task ExceptionMiddleware_ShouldUseExpectedStatus(
+        Type exceptionType,
+        int expectedStatusCode)
+    {
+        var exception = (Exception)Activator.CreateInstance(exceptionType, "Access denied.")!;
+        var middleware = new ExceptionHandlingMiddleware(
+            _ => throw exception,
+            NullLogger<ExceptionHandlingMiddleware>.Instance);
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(expectedStatusCode, context.Response.StatusCode);
+    }
+
     private static SportingDataDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<SportingDataDbContext>()
@@ -388,6 +830,30 @@ public sealed class ServiceTests
             context);
     }
 
+    private static Task<TeamResponse> CreateTeamAsync(TeamService service, string name, string shortCode)
+    {
+        return service.CreateAsync(new TeamRequest
+        {
+            Name = name,
+            ShortCode = shortCode,
+            Country = "Brazil",
+            CoachName = "Test Coach"
+        });
+    }
+
+    private static ImportService CreateImportService(
+        SportingDataDbContext context,
+        ExternalImportPayload payload)
+    {
+        return new ImportService(
+            new FakeExternalSportsDataService(payload),
+            new TeamRepository(context),
+            new PlayerRepository(context),
+            new MatchRepository(context),
+            new MetricRepository(context),
+            context);
+    }
+
     private sealed class FakeJwtTokenService : IJwtTokenService
     {
         public string GenerateToken(User user) => $"token-for-{user.Email}";
@@ -395,7 +861,44 @@ public sealed class ServiceTests
 
     private sealed class FakeExternalSportsDataService(ExternalImportPayload payload) : IExternalSportsDataService
     {
-        public Task<ExternalImportPayload> FetchAsync(bool useSampleData, CancellationToken cancellationToken = default)
+        public Task<ExternalImportPayload> FetchAsync(
+            bool useSampleData,
+            CancellationToken cancellationToken = default,
+            string? competitionCode = null,
+            int? season = null)
             => Task.FromResult(payload);
+
+        public Task<TournamentDataResponse> GetTournamentAsync(
+            string competitionCode,
+            int season,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new TournamentDataResponse
+            {
+                CompetitionCode = competitionCode,
+                Season = season
+            });
+    }
+
+    private sealed class FakePlayerProfileEnrichmentService(int enrichedCount)
+        : IPlayerProfileEnrichmentService
+    {
+        public Task<int> EnrichAsync(
+            ExternalImportPayload payload,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(enrichedCount);
+    }
+
+    private sealed class CountingPlayerProfileEnrichmentService
+        : IPlayerProfileEnrichmentService
+    {
+        public int CallCount { get; private set; }
+
+        public Task<int> EnrichAsync(
+            ExternalImportPayload payload,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(0);
+        }
     }
 }

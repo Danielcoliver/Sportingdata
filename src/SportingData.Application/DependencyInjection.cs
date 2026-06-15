@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddScoped<IMatchService, MatchService>();
         services.AddScoped<IMetricService, MetricService>();
         services.AddScoped<IImportService, ImportService>();
+        services.AddScoped<IMetricSyncService, MetricSyncService>();
 
         return services;
     }

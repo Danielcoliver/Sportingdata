@@ -14,7 +14,19 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Unhandled exception processing request {Path}", context.Request.Path);
+            if (exception is NotFoundException or ConflictException or ForbiddenException or UnauthorizedException or BadRequestException or ExternalProviderException)
+            {
+                logger.LogWarning(
+                    "Request {Path} failed with {ExceptionType}: {Message}",
+                    context.Request.Path,
+                    exception.GetType().Name,
+                    exception.Message);
+            }
+            else
+            {
+                logger.LogError(exception, "Unhandled exception processing request {Path}", context.Request.Path);
+            }
+
             await HandleExceptionAsync(context, exception);
         }
     }
@@ -25,15 +37,21 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         {
             NotFoundException => HttpStatusCode.NotFound,
             ConflictException => HttpStatusCode.Conflict,
-            ForbiddenException => HttpStatusCode.Unauthorized,
+            BadRequestException => HttpStatusCode.BadRequest,
+            UnauthorizedException => HttpStatusCode.Unauthorized,
+            ForbiddenException => HttpStatusCode.Forbidden,
+            ExternalProviderException => HttpStatusCode.BadGateway,
             _ => HttpStatusCode.InternalServerError
         };
 
+        var isUnexpectedError = statusCode == HttpStatusCode.InternalServerError;
         var payload = new
         {
-            title = exception.GetType().Name,
+            title = isUnexpectedError ? "InternalServerError" : exception.GetType().Name,
             status = (int)statusCode,
-            detail = exception.Message,
+            detail = isUnexpectedError
+                ? "An unexpected error occurred while processing the request."
+                : exception.Message,
             traceId = context.TraceIdentifier
         };
 

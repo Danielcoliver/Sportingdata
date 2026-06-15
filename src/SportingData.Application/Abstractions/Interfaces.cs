@@ -16,6 +16,7 @@ public interface ITeamRepository
     Task<List<Team>> GetAllAsync(CancellationToken cancellationToken = default);
     Task<Team?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> ExistsByNameAsync(string name, Guid? ignoreId = null, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByShortCodeAsync(string shortCode, Guid? ignoreId = null, CancellationToken cancellationToken = default);
     Task AddAsync(Team team, CancellationToken cancellationToken = default);
 }
 
@@ -44,6 +45,9 @@ public interface IMetricRepository
 public interface IUnitOfWork
 {
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task<T> ExecuteInTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IPasswordService
@@ -59,7 +63,30 @@ public interface IJwtTokenService
 
 public interface IExternalSportsDataService
 {
-    Task<ExternalImportPayload> FetchAsync(bool useSampleData, CancellationToken cancellationToken = default);
+    Task<ExternalImportPayload> FetchAsync(
+        bool useSampleData,
+        CancellationToken cancellationToken = default,
+        string? competitionCode = null,
+        int? season = null);
+
+    Task<TournamentDataResponse> GetTournamentAsync(
+        string competitionCode,
+        int season,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IPlayerProfileEnrichmentService
+{
+    Task<int> EnrichAsync(
+        ExternalImportPayload payload,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IExternalMetricDataService
+{
+    Task<ExternalMetricSyncPayload> FetchAsync(
+        ExternalMetricSyncRequest request,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IAuthService
@@ -106,5 +133,16 @@ public interface IMetricService
 
 public interface IImportService
 {
-    Task<ImportSummaryResponse> ImportAsync(bool useSampleData, CancellationToken cancellationToken = default);
+    Task<ImportSummaryResponse> ImportAsync(
+        bool useSampleData,
+        CancellationToken cancellationToken = default,
+        string? competitionCode = null,
+        int? season = null);
+}
+
+public interface IMetricSyncService
+{
+    Task<MetricSyncResponse> SyncAsync(
+        MetricSyncRequest request,
+        CancellationToken cancellationToken = default);
 }

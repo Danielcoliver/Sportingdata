@@ -18,6 +18,7 @@ public class Team : AuditableEntity
     public string Country { get; set; } = string.Empty;
     public string CoachName { get; set; } = string.Empty;
     public string? CrestUrl { get; set; }
+    public long? SofaScoreTeamId { get; set; }
     public ICollection<Player> Players { get; set; } = new List<Player>();
     public ICollection<Match> HomeMatches { get; set; } = new List<Match>();
     public ICollection<Match> AwayMatches { get; set; } = new List<Match>();
@@ -29,6 +30,10 @@ public class Player : AuditableEntity
     public string Position { get; set; } = string.Empty;
     public int ShirtNumber { get; set; }
     public DateOnly BirthDate { get; set; }
+    public long? SofaScorePlayerId { get; set; }
+    public string? Nationality { get; set; }
+    public int? HeightCm { get; set; }
+    public string? PreferredFoot { get; set; }
     public Guid TeamId { get; set; }
     public Team? Team { get; set; }
     public ICollection<Metric> Metrics { get; set; } = new List<Metric>();
@@ -43,8 +48,9 @@ public class Match : AuditableEntity
     public DateTime MatchDateUtc { get; set; }
     public string Competition { get; set; } = string.Empty;
     public string Venue { get; set; } = string.Empty;
-    public int HomeScore { get; set; }
-    public int AwayScore { get; set; }
+    public int? HomeScore { get; set; }
+    public int? AwayScore { get; set; }
+    public long? SofaScoreEventId { get; set; }
     public ICollection<Metric> Metrics { get; set; } = new List<Metric>();
 }
 

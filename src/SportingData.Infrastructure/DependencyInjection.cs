@@ -16,6 +16,15 @@ public static class DependencyInjection
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<ExternalProviderOptions>(configuration.GetSection(ExternalProviderOptions.SectionName));
+        services.Configure<RapidApiOptions>(configuration.GetSection(RapidApiOptions.SectionName));
+        services.PostConfigure<RapidApiOptions>(options =>
+        {
+            if (string.IsNullOrWhiteSpace(options.ApiKey))
+            {
+                options.ApiKey = configuration["Rapidapi"] ?? string.Empty;
+            }
+        });
+        services.Configure<DemoAdministratorOptions>(configuration.GetSection(DemoAdministratorOptions.SectionName));
 
         services.AddDbContext<SportingDataDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -31,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<DatabaseSeeder>();
 
         services.AddHttpClient<IExternalSportsDataService, ExternalSportsDataService>();
+        services.AddHttpClient<IPlayerProfileEnrichmentService, SofaScorePlayerEnrichmentService>();
+        services.AddHttpClient<IExternalMetricDataService, SofaScoreMetricDataService>();
 
         return services;
     }

@@ -16,6 +16,7 @@ erDiagram
         string ShortCode
         string Country
         string CoachName
+        string CrestUrl
         bool IsArchived
     }
 
@@ -36,8 +37,8 @@ erDiagram
         datetime MatchDateUtc
         string Competition
         string Venue
-        int HomeScore
-        int AwayScore
+        int HomeScore "nullable"
+        int AwayScore "nullable"
         bool IsArchived
     }
 
@@ -47,11 +48,20 @@ erDiagram
         decimal Value
         string Unit
         string Scope
-        uuid PlayerId FK
-        uuid TeamId FK
-        uuid MatchId FK
+        uuid PlayerId FK "nullable"
+        uuid TeamId FK "nullable"
+        uuid MatchId FK "nullable"
         datetime RecordedAtUtc
         bool IsArchived
+    }
+
+    EXTERNAL_IMPORT_SNAPSHOTS {
+        uuid Id PK
+        string CacheKey UK
+        string Provider
+        text PayloadJson
+        datetime FetchedAtUtc
+        datetime ExpiresAtUtc
     }
 
     TEAMS ||--o{ PLAYERS : contains

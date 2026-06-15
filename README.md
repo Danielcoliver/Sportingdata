@@ -29,13 +29,17 @@ The solution follows a clean architecture-inspired structure:
 - `docs`: BRD, SRS, planning and diagrams.
 
 ## Main features
-- Secure login with hashed passwords and JWT tokens.
+- Login with hashed passwords, JWT tokens and role-based authorization.
 - CRUD for `teams`, `players`, `matches` and `metrics`.
 - Match filtering by team and date.
 - Metrics filtering by player, team, match and metric name.
-- Import endpoint for external sports data with sample payload fallback.
+- Atomic import endpoint for external sports data with validation and sample payload fallback.
 - Real match import using the official `football-data.org` competition endpoints.
+- Coach and squad import from the competition teams response.
+- PostgreSQL snapshot cache to avoid spending external API quota on repeated imports.
+- Short retry with backoff for transient external API failures.
 - Soft-delete style archival to preserve historical data.
+- EF Core migrations and database constraints for core consistency rules.
 - Global exception handling with standardized JSON errors.
 - Swagger documentation with Bearer authentication support.
 - Simple frontend at `/` for login, import and quick API actions.
@@ -46,22 +50,45 @@ The solution follows a clean architecture-inspired structure:
 docker compose up -d
 ```
 
-### 2. Run the API
+### 2. Restore tools and packages
 ```bash
+dotnet tool restore
 dotnet restore
+```
+
+### 3. Configure the local environment
+Copy the example file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env` and set your `football-data.org` token:
+
+```text
+ExternalProvider__ApiToken=your_token_here
+```
+
+The API loads the closest `.env` file automatically. Variables already defined in the operating system take precedence.
+The local `.env` file is ignored by Git and must not be committed.
+
+### 4. Run the API
+```bash
 dotnet run --project src/SportingData.Api
 ```
 
-### 3. Open Swagger
+The API applies pending EF Core migrations during startup.
+
+### 5. Open Swagger
 Access:
 
-- `https://localhost:5001/swagger`
+- `http://localhost:5000/swagger`
 - or the local URL printed by ASP.NET Core
 
-### 4. Open the frontend
+### 6. Open the frontend
 Access the application root in the browser:
 
-- `https://localhost:5001/`
+- `http://localhost:5000/`
 - or the local URL printed by ASP.NET Core
 
 ## Default configuration
@@ -73,14 +100,23 @@ The default connection string is stored in `src/SportingData.Api/appsettings.jso
 - user: `postgres`
 - password: `postgres`
 
-## Seeded administrator
-At startup, the API seeds an administrator account if the database is empty:
+## Development administrator
+The `Development` profile seeds a local demonstration administrator when the database is empty:
 
 - e-mail: `admin@sportingdata.local`
 - password: `SportingData123!`
 
 You can also register additional users with `POST /api/auth/register`.
 Self-registration does not allow creating new `Administrator` accounts.
+
+The demo administrator and demo JWT key are defined only in `appsettings.Development.json`. Outside development, configure at least:
+
+```text
+Jwt__SecretKey=<a key with at least 32 bytes>
+ConnectionStrings__DefaultConnection=<database connection>
+```
+
+The demo administrator remains disabled unless `DemoAdministrator__Enabled=true` is explicitly configured.
 
 ## Important endpoints
 - `POST /api/auth/register`
@@ -91,48 +127,82 @@ Self-registration does not allow creating new `Administrator` accounts.
 - `GET|POST|PUT|DELETE /api/metrics`
 - `POST /api/imports/sample`
 - `POST /api/imports/real`
+- `POST /api/imports/metrics`
 
 ## Real football import
-The real import mode now uses the official `football-data.org` v4 competition endpoints. It is configured in `src/SportingData.Api/appsettings.json`.
+The real import mode uses the official `football-data.org` v4 competition endpoints. Non-sensitive defaults remain in `src/SportingData.Api/appsettings.json`; the API token belongs in the root `.env` file.
 
 Important fields:
 - `ExternalProvider.Provider`
 - `ExternalProvider.BaseUrl`
 - `ExternalProvider.ApiToken`
-- `ExternalProvider.CompetitionCode`
-- `ExternalProvider.Season`
 - `ExternalProvider.WindowPastDays`
 - `ExternalProvider.WindowFutureDays`
 - `ExternalProvider.MaxMatches`
 
-Example:
+Example `.env` configuration:
 
-```json
-"ExternalProvider": {
-  "FallbackToSampleDataOnError": false,
-  "Provider": "FootballData",
-  "BaseUrl": "https://api.football-data.org/v4/",
-  "ApiToken": "YOUR_TOKEN_HERE",
-  "CompetitionCode": "PL",
-  "Season": 2025,
-  "LeagueName": "Premier League",
-  "WindowPastDays": 90,
-  "WindowFutureDays": 90,
-  "MaxMatches": 500
-}
+```text
+ExternalProvider__Provider=FootballData
+ExternalProvider__BaseUrl=https://api.football-data.org/v4/
+ExternalProvider__ApiToken=your_token_here
+ExternalProvider__WindowPastDays=90
+ExternalProvider__WindowFutureDays=90
+ExternalProvider__MaxMatches=500
+ExternalProvider__FallbackToSampleDataOnError=false
+ExternalProvider__CacheDurationMinutes=60
+ExternalProvider__MinimumRequestIntervalSeconds=7
 ```
 
-With this setup, the backend calls the documented competition subresources for teams, standings and matches, using the configured season plus the requested date window.
+Liga e temporada nao pertencem ao `.env`: o administrador escolhe ambas na tela de importacao. A API tambem expoe `GET /api/imports/competitions` e recebe a selecao em `POST /api/imports/real?competitionCode=PL&season=2025`.
+
+With this setup, the backend calls the documented competition subresources for teams, standings and matches, using the selected season plus the configured date window.
+The teams response is also used to import `coach`, `squad` and `staff` data without one additional request per team.
 
 If the provider fails and `FallbackToSampleDataOnError` is `true`, the backend falls back to the internal sample dataset.
+Transient HTTP errors are retried up to three times with a short exponential backoff.
+External requests are serialized and separated by at least seven seconds by default, keeping the application below a limit of ten calls per minute.
+
+Successful provider payloads are stored in the `external_import_snapshots` PostgreSQL table. Repeated imports reuse the snapshot for 60 minutes by default and therefore make no external HTTP calls. The imported teams, players, matches and metrics continue to be stored in their normal PostgreSQL tables.
+The import response includes `coachesFound`, which counts distinct valid coach names supplied by the provider. Coaches remain stored as `Team.CoachName`, not as a separate table.
+
+Get a token from `football-data.org`, place it only in `.env`, restart the API and use `Upload Real Data`.
+
+### Optional SofaScore player enrichment
+
+RapidAPI SofaScore can enrich imported players with nationality, height, preferred foot and the provider player ID. FootballData remains the primary competition provider.
+
+Use the structured environment variables below:
+
+```text
+RapidApi__Enabled=true
+RapidApi__ApiKey=your_rapidapi_key_here
+RapidApi__Host=sofascore.p.rapidapi.com
+RapidApi__BaseUrl=https://sofascore.p.rapidapi.com/
+RapidApi__CacheDurationMinutes=1440
+RapidApi__MinimumRequestIntervalSeconds=13
+RapidApi__MaxTeamsPerImport=50
+RapidApi__MetricsEnabled=true
+RapidApi__MaxMetricRequestsPerRun=30
+RapidApi__MaxMatchesPerMetricSync=10
+RapidApi__CompletedMatchCacheDurationMinutes=525600
+```
+
+For compatibility, the application also reads a root variable named `Rapidapi`, but `RapidApi__ApiKey` is preferred. The key is sent only by the backend. Team search and squad responses are cached in PostgreSQL, and ambiguous player matches are skipped instead of guessed.
+
+The import screen also provides a manual SofaScore metric sync for one selected team. It imports season totals for players and teams plus player/team statistics for up to ten recent completed matches. The UI shows the maximum request cost before starting. Requests are serialized with a 13-second interval, capped per run and cached in PostgreSQL; completed match responses are retained for one year by default.
 
 ## Frontend usage
 The browser frontend lets you:
 - log in with the seeded administrator
 - register non-admin users
 - import sample or real sports data
+- simulate the 2026 World Cup official knockout bracket, including the 495 third-place combinations
+- simulate the Champions League knockout path from the fixtures published by the provider
 - list teams, players, matches and metrics
 - create a new team through the API
+
+Tournament data is available to administrators through `GET /api/tournaments/{competitionCode}?season={season}`. WC and CL responses reuse the PostgreSQL provider cache; simulation choices stay only in the browser and do not alter imported records.
 
 See the step-by-step guide in `docs/how-to-use.md`.
 
@@ -143,12 +213,19 @@ Run:
 dotnet test
 ```
 
-The test suite covers at least 5 automated cases, including:
+The test suite covers 41 automated cases, including:
 - password hashing on registration
-- login rejection for invalid password
-- team creation
+- correct `401` and `403` responses
+- duplicate team name and short-code validation
 - duplicate match prevention
-- metrics filtering by team
+- scheduled matches without a fake score
+- metric scope consistency
+- import upsert and archival behavior
+- `.env` loading and environment-variable precedence
+- PostgreSQL provider cache plus coach and squad mapping
+- World Cup fixtures with teams that are still undecided
+- all 495 FIFA World Cup third-place combinations
+- tournament stage, standings and cache mapping
 
 ## Academic artifacts
 - `docs/BRD.md`
@@ -162,4 +239,19 @@ The test suite covers at least 5 automated cases, including:
 
 ## Notes
 - Historical records are preserved via archival instead of hard deletion.
+- Archived records do not block reuse of unique team, user and match identifiers.
 - The free `football-data.org` tier is limited to `10 calls/minute` and delayed competition data.
+- This is an academic local application, not a production deployment.
+- JWTs may be stored in browser storage for the demonstration UI; do not reuse this session design for a public production system.
+- Imports are manual and the application does not persist import history or run a background scheduler.
+- Comparison screens between athletes or teams remain outside this delivery.
+
+## Migrating from the previous local schema
+Older revisions used `EnsureCreated` and did not have migration history. If you already ran that revision locally and do not need its demonstration data, recreate only the local Docker volume once:
+
+```bash
+docker compose down -v
+docker compose up -d
+```
+
+This command deletes the local `sportingdata` database volume. It is not needed on a fresh clone.

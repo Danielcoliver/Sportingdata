@@ -26,15 +26,23 @@ public sealed class TeamService(
 
     public async Task<TeamResponse> CreateAsync(TeamRequest request, CancellationToken cancellationToken = default)
     {
-        if (await teamRepository.ExistsByNameAsync(request.Name.Trim(), null, cancellationToken))
+        var name = request.Name.Trim();
+        var shortCode = request.ShortCode.Trim().ToUpperInvariant();
+
+        if (await teamRepository.ExistsByNameAsync(name, null, cancellationToken))
         {
             throw new ConflictException("A team with this name already exists.");
         }
 
+        if (await teamRepository.ExistsByShortCodeAsync(shortCode, null, cancellationToken))
+        {
+            throw new ConflictException("A team with this short code already exists.");
+        }
+
         var team = new Team
         {
-            Name = request.Name.Trim(),
-            ShortCode = request.ShortCode.Trim().ToUpperInvariant(),
+            Name = name,
+            ShortCode = shortCode,
             Country = request.Country.Trim(),
             CoachName = request.CoachName.Trim(),
             CrestUrl = null
@@ -50,13 +58,21 @@ public sealed class TeamService(
         var team = await teamRepository.GetByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Team not found.");
 
-        if (await teamRepository.ExistsByNameAsync(request.Name.Trim(), id, cancellationToken))
+        var name = request.Name.Trim();
+        var shortCode = request.ShortCode.Trim().ToUpperInvariant();
+
+        if (await teamRepository.ExistsByNameAsync(name, id, cancellationToken))
         {
             throw new ConflictException("A team with this name already exists.");
         }
 
-        team.Name = request.Name.Trim();
-        team.ShortCode = request.ShortCode.Trim().ToUpperInvariant();
+        if (await teamRepository.ExistsByShortCodeAsync(shortCode, id, cancellationToken))
+        {
+            throw new ConflictException("A team with this short code already exists.");
+        }
+
+        team.Name = name;
+        team.ShortCode = shortCode;
         team.Country = request.Country.Trim();
         team.CoachName = request.CoachName.Trim();
         team.UpdatedAtUtc = DateTime.UtcNow;
@@ -82,7 +98,8 @@ public sealed class TeamService(
         ShortCode = team.ShortCode,
         Country = team.Country,
         CoachName = team.CoachName,
-        CrestUrl = team.CrestUrl
+        CrestUrl = team.CrestUrl,
+        SofaScoreTeamId = team.SofaScoreTeamId
     };
 }
 
@@ -163,6 +180,10 @@ public sealed class PlayerService(
         Position = player.Position,
         ShirtNumber = player.ShirtNumber,
         BirthDate = player.BirthDate,
+        SofaScorePlayerId = player.SofaScorePlayerId,
+        Nationality = player.Nationality,
+        HeightCm = player.HeightCm,
+        PreferredFoot = player.PreferredFoot,
         TeamId = player.TeamId,
         TeamName = player.Team?.Name ?? string.Empty
     };
@@ -258,6 +279,11 @@ public sealed class MatchService(
             throw new ConflictException("A team cannot play against itself.");
         }
 
+        if (request.HomeScore.HasValue != request.AwayScore.HasValue)
+        {
+            throw new ConflictException("Both scores must be provided together, or both must be omitted.");
+        }
+
         if (await matchRepository.ExistsDuplicateAsync(
             request.HomeTeamId,
             request.AwayTeamId,
@@ -280,7 +306,8 @@ public sealed class MatchService(
         Competition = match.Competition,
         Venue = match.Venue,
         HomeScore = match.HomeScore,
-        AwayScore = match.AwayScore
+        AwayScore = match.AwayScore,
+        SofaScoreEventId = match.SofaScoreEventId
     };
 }
 
@@ -362,27 +389,45 @@ public sealed class MetricService(
         switch (request.Scope)
         {
             case MetricScope.Player:
-                if (request.PlayerId is null)
+                if (request.PlayerId is null || request.TeamId is not null)
                 {
-                    throw new ConflictException("Player metrics require a player identifier.");
+                    throw new ConflictException("Player metrics must reference a player and may optionally reference a match.");
                 }
 
-                _ = await playerRepository.GetByIdAsync(request.PlayerId.Value, cancellationToken)
+                var player = await playerRepository.GetByIdAsync(request.PlayerId.Value, cancellationToken)
                     ?? throw new NotFoundException("Player not found.");
+                if (request.MatchId.HasValue)
+                {
+                    var playerMatch = await matchRepository.GetByIdAsync(request.MatchId.Value, cancellationToken)
+                        ?? throw new NotFoundException("Match not found.");
+                    if (player.TeamId != playerMatch.HomeTeamId && player.TeamId != playerMatch.AwayTeamId)
+                    {
+                        throw new ConflictException("The player's team does not participate in the referenced match.");
+                    }
+                }
                 break;
             case MetricScope.Team:
-                if (request.TeamId is null)
+                if (request.TeamId is null || request.PlayerId is not null)
                 {
-                    throw new ConflictException("Team metrics require a team identifier.");
+                    throw new ConflictException("Team metrics must reference a team and may optionally reference a match.");
                 }
 
                 _ = await teamRepository.GetByIdAsync(request.TeamId.Value, cancellationToken)
                     ?? throw new NotFoundException("Team not found.");
+                if (request.MatchId.HasValue)
+                {
+                    var teamMatch = await matchRepository.GetByIdAsync(request.MatchId.Value, cancellationToken)
+                        ?? throw new NotFoundException("Match not found.");
+                    if (request.TeamId != teamMatch.HomeTeamId && request.TeamId != teamMatch.AwayTeamId)
+                    {
+                        throw new ConflictException("The referenced team does not participate in the match.");
+                    }
+                }
                 break;
             case MetricScope.Match:
-                if (request.MatchId is null)
+                if (request.MatchId is null || request.PlayerId is not null || request.TeamId is not null)
                 {
-                    throw new ConflictException("Match metrics require a match identifier.");
+                    throw new ConflictException("Match metrics must reference only a match.");
                 }
 
                 _ = await matchRepository.GetByIdAsync(request.MatchId.Value, cancellationToken)
@@ -413,51 +458,101 @@ public sealed class ImportService(
     IPlayerRepository playerRepository,
     IMatchRepository matchRepository,
     IMetricRepository metricRepository,
-    IUnitOfWork unitOfWork) : IImportService
+    IUnitOfWork unitOfWork,
+    IPlayerProfileEnrichmentService? playerProfileEnrichmentService = null) : IImportService
 {
-    public async Task<ImportSummaryResponse> ImportAsync(bool useSampleData, CancellationToken cancellationToken = default)
+    public async Task<ImportSummaryResponse> ImportAsync(
+        bool useSampleData,
+        CancellationToken cancellationToken = default,
+        string? competitionCode = null,
+        int? season = null)
     {
-        var payload = await externalSportsDataService.FetchAsync(useSampleData, cancellationToken);
+        var payload = await externalSportsDataService.FetchAsync(
+            useSampleData,
+            cancellationToken,
+            competitionCode,
+            season);
         if (payload.Teams.Count == 0 &&
             payload.Players.Count == 0 &&
             payload.Matches.Count == 0 &&
             payload.Metrics.Count == 0)
         {
-            throw new InvalidOperationException(
+            throw new ExternalProviderException(
                 "The configured external provider returned no data. Check the API settings or run the sample import.");
         }
 
+        var playersEnriched = useSampleData || playerProfileEnrichmentService is null
+            ? 0
+            : await playerProfileEnrichmentService.EnrichAsync(payload, cancellationToken);
+
+        var summary = await unitOfWork.ExecuteInTransactionAsync(
+            transactionCancellationToken => ImportPayloadAsync(payload, transactionCancellationToken),
+            cancellationToken);
+        summary.CoachesFound = payload.Teams
+            .Select(team => team.CoachName.Trim())
+            .Where(coachName =>
+                !string.IsNullOrWhiteSpace(coachName) &&
+                !string.Equals(coachName, "Unknown", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        summary.PlayersEnriched = playersEnriched;
+        summary.UsedCachedData = payload.FromCache;
+        summary.SourceFetchedAtUtc = payload.SourceFetchedAtUtc;
+        summary.CompetitionCode = payload.CompetitionCode;
+        summary.Season = payload.Season;
+        return summary;
+    }
+
+    private async Task<ImportSummaryResponse> ImportPayloadAsync(
+        ExternalImportPayload payload,
+        CancellationToken cancellationToken)
+    {
         var summary = new ImportSummaryResponse();
 
         var teams = await teamRepository.GetAllAsync(cancellationToken);
         var teamsByCode = teams.ToDictionary(t => t.ShortCode, StringComparer.OrdinalIgnoreCase);
+        var teamsByName = teams
+            .GroupBy(team => NormalizeTeamName(team.Name), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var usedShortCodes = new HashSet<string>(teamsByCode.Keys, StringComparer.OrdinalIgnoreCase);
+        var payloadTeamsByCode = new Dictionary<string, Team>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var teamSeed in payload.Teams)
         {
-            if (teamsByCode.TryGetValue(teamSeed.ShortCode, out var existingTeam))
+            var teamName = NormalizeTeamName(teamSeed.Name);
+            if (string.IsNullOrWhiteSpace(teamName))
             {
-                if (!string.IsNullOrWhiteSpace(teamSeed.CrestUrl) &&
-                    !string.Equals(existingTeam.CrestUrl, teamSeed.CrestUrl.Trim(), StringComparison.Ordinal))
-                {
-                    existingTeam.CrestUrl = teamSeed.CrestUrl.Trim();
-                    existingTeam.UpdatedAtUtc = DateTime.UtcNow;
-                }
-
-                continue;
+                throw new ExternalProviderException("The provider returned a team without a name.");
             }
 
-            var team = new Team
+            Team team;
+            if (teamsByName.TryGetValue(teamName, out var existingTeam))
             {
-                Name = teamSeed.Name.Trim(),
-                ShortCode = teamSeed.ShortCode.Trim().ToUpperInvariant(),
-                Country = teamSeed.Country.Trim(),
-                CoachName = teamSeed.CoachName.Trim(),
-                CrestUrl = string.IsNullOrWhiteSpace(teamSeed.CrestUrl) ? null : teamSeed.CrestUrl.Trim()
-            };
+                team = existingTeam;
+                ApplyTeamSeed(team, teamSeed);
+            }
+            else
+            {
+                var shortCode = TeamCodeUtility.CreateUnique(
+                    teamSeed.ShortCode,
+                    teamSeed.Name,
+                    usedShortCodes);
+                team = new Team
+                {
+                    Name = teamSeed.Name.Trim(),
+                    ShortCode = shortCode,
+                    Country = teamSeed.Country.Trim(),
+                    CoachName = teamSeed.CoachName.Trim(),
+                    CrestUrl = string.IsNullOrWhiteSpace(teamSeed.CrestUrl) ? null : teamSeed.CrestUrl.Trim()
+                };
 
-            await teamRepository.AddAsync(team, cancellationToken);
-            teamsByCode[team.ShortCode] = team;
-            summary.TeamsImported++;
+                await teamRepository.AddAsync(team, cancellationToken);
+                teamsByCode[team.ShortCode] = team;
+                teamsByName[teamName] = team;
+                summary.TeamsImported++;
+            }
+
+            MapPayloadTeam(payloadTeamsByCode, teamSeed.ShortCode, team);
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -466,14 +561,26 @@ public sealed class ImportService(
 
         foreach (var playerSeed in payload.Players)
         {
-            if (!teamsByCode.TryGetValue(playerSeed.TeamShortCode, out var team))
+            if (!TryResolveTeam(
+                    playerSeed.TeamShortCode,
+                    payloadTeamsByCode,
+                    teamsByCode,
+                    out var team))
             {
-                continue;
+                throw new ExternalProviderException(
+                    $"Player '{playerSeed.FullName}' references unknown team code '{playerSeed.TeamShortCode}'.");
             }
 
-            var key = $"{playerSeed.FullName}|{team.Id}";
-            if (existingPlayers.Any(p => string.Equals($"{p.FullName}|{p.TeamId}", key, StringComparison.OrdinalIgnoreCase)))
+            var existingPlayer = existingPlayers.FirstOrDefault(player =>
+                player.TeamId == team.Id &&
+                ((playerSeed.SofaScorePlayerId.HasValue &&
+                  player.SofaScorePlayerId == playerSeed.SofaScorePlayerId) ||
+                 (string.Equals(player.FullName, playerSeed.FullName, StringComparison.OrdinalIgnoreCase) &&
+                  player.BirthDate == playerSeed.BirthDate)));
+
+            if (existingPlayer is not null)
             {
+                ApplyEnrichedProfile(existingPlayer, playerSeed);
                 continue;
             }
 
@@ -483,6 +590,10 @@ public sealed class ImportService(
                 Position = playerSeed.Position.Trim(),
                 ShirtNumber = playerSeed.ShirtNumber,
                 BirthDate = playerSeed.BirthDate,
+                SofaScorePlayerId = playerSeed.SofaScorePlayerId,
+                Nationality = NormalizeOptional(playerSeed.Nationality),
+                HeightCm = playerSeed.HeightCm,
+                PreferredFoot = NormalizeOptional(playerSeed.PreferredFoot),
                 TeamId = team.Id
             };
 
@@ -495,10 +606,19 @@ public sealed class ImportService(
 
         foreach (var matchSeed in payload.Matches)
         {
-            if (!teamsByCode.TryGetValue(matchSeed.HomeTeamShortCode, out var homeTeam) ||
-                !teamsByCode.TryGetValue(matchSeed.AwayTeamShortCode, out var awayTeam))
+            if (!TryResolveTeam(
+                    matchSeed.HomeTeamShortCode,
+                    payloadTeamsByCode,
+                    teamsByCode,
+                    out var homeTeam) ||
+                !TryResolveTeam(
+                    matchSeed.AwayTeamShortCode,
+                    payloadTeamsByCode,
+                    teamsByCode,
+                    out var awayTeam))
             {
-                continue;
+                throw new ExternalProviderException(
+                    $"Match references unknown team codes '{matchSeed.HomeTeamShortCode}' and '{matchSeed.AwayTeamShortCode}'.");
             }
 
             if (await matchRepository.ExistsDuplicateAsync(homeTeam.Id, awayTeam.Id, matchSeed.MatchDateUtc, null, cancellationToken))
@@ -549,22 +669,44 @@ public sealed class ImportService(
         {
             Guid? teamId = null;
             Guid? playerId = null;
+            Guid? matchId = null;
 
-            if (!string.IsNullOrWhiteSpace(metricSeed.TeamShortCode) &&
-                teamsByCode.TryGetValue(metricSeed.TeamShortCode, out var metricTeam))
+            switch (metricSeed.Scope)
             {
-                teamId = metricTeam.Id;
-            }
+                case MetricScope.Player:
+                    if (string.IsNullOrWhiteSpace(metricSeed.PlayerName) ||
+                        !playersByName.TryGetValue(metricSeed.PlayerName, out var metricPlayer))
+                    {
+                        throw new ExternalProviderException(
+                            $"Player metric '{metricSeed.Name}' references an unknown player.");
+                    }
 
-            if (!string.IsNullOrWhiteSpace(metricSeed.PlayerName) &&
-                playersByName.TryGetValue(metricSeed.PlayerName, out var metricPlayer))
-            {
-                playerId = metricPlayer.Id;
+                    playerId = metricPlayer.Id;
+                    break;
+                case MetricScope.Team:
+                    if (string.IsNullOrWhiteSpace(metricSeed.TeamShortCode) ||
+                        !TryResolveTeam(
+                            metricSeed.TeamShortCode,
+                            payloadTeamsByCode,
+                            teamsByCode,
+                            out var metricTeam))
+                    {
+                        throw new ExternalProviderException(
+                            $"Team metric '{metricSeed.Name}' references an unknown team.");
+                    }
+
+                    teamId = metricTeam.Id;
+                    break;
+                case MetricScope.Match:
+                    throw new ExternalProviderException(
+                        $"Match metric '{metricSeed.Name}' cannot be imported because the provider payload has no match reference.");
+                default:
+                    throw new ExternalProviderException($"Metric '{metricSeed.Name}' has an unsupported scope.");
             }
 
             var metricName = metricSeed.Name.Trim();
             var metricUnit = metricSeed.Unit.Trim();
-            var importKey = BuildImportMetricKey(metricName, metricUnit, metricSeed.Scope, teamId, playerId, null);
+            var importKey = BuildImportMetricKey(metricName, metricUnit, metricSeed.Scope, teamId, playerId, matchId);
 
             if (metricsByImportKey.TryGetValue(importKey, out var existingMetric))
             {
@@ -572,6 +714,7 @@ public sealed class ImportService(
                 existingMetric.Unit = metricUnit;
                 existingMetric.TeamId = teamId;
                 existingMetric.PlayerId = playerId;
+                existingMetric.MatchId = matchId;
                 existingMetric.RecordedAtUtc = metricSeed.RecordedAtUtc;
                 existingMetric.UpdatedAtUtc = DateTime.UtcNow;
                 continue;
@@ -585,6 +728,7 @@ public sealed class ImportService(
                 Scope = metricSeed.Scope,
                 TeamId = teamId,
                 PlayerId = playerId,
+                MatchId = matchId,
                 RecordedAtUtc = metricSeed.RecordedAtUtc
             };
 
@@ -597,6 +741,144 @@ public sealed class ImportService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return summary;
     }
+
+    private static void MapPayloadTeam(
+        IDictionary<string, Team> payloadTeamsByCode,
+        string payloadShortCode,
+        Team team)
+    {
+        var code = TeamCodeUtility.Normalize(payloadShortCode);
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            throw new ExternalProviderException(
+                $"Team '{team.Name}' was returned without a usable short code.");
+        }
+
+        if (payloadTeamsByCode.TryGetValue(code, out var mappedTeam) && mappedTeam.Id != team.Id)
+        {
+            throw new ExternalProviderException(
+                $"The provider reused team code '{code}' for '{mappedTeam.Name}' and '{team.Name}' in the same payload.");
+        }
+
+        payloadTeamsByCode[code] = team;
+    }
+
+    private static bool TryResolveTeam(
+        string shortCode,
+        IReadOnlyDictionary<string, Team> payloadTeamsByCode,
+        IReadOnlyDictionary<string, Team> teamsByCode,
+        out Team team)
+    {
+        var code = TeamCodeUtility.Normalize(shortCode);
+        if (payloadTeamsByCode.TryGetValue(code, out var payloadTeam))
+        {
+            team = payloadTeam;
+            return true;
+        }
+
+        if (teamsByCode.TryGetValue(code, out var persistedTeam))
+        {
+            team = persistedTeam;
+            return true;
+        }
+
+        team = null!;
+        return false;
+    }
+
+    private static void ApplyTeamSeed(Team team, TeamSeed seed)
+    {
+        var changed = false;
+        var name = seed.Name.Trim();
+        if (!string.Equals(team.Name, name, StringComparison.Ordinal))
+        {
+            team.Name = name;
+            changed = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(seed.Country) &&
+            !string.Equals(seed.Country, "Unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            var country = seed.Country.Trim();
+            if (!string.Equals(team.Country, country, StringComparison.Ordinal))
+            {
+                team.Country = country;
+                changed = true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(seed.CoachName) &&
+            !string.Equals(seed.CoachName, "Unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            var coachName = seed.CoachName.Trim();
+            if (!string.Equals(team.CoachName, coachName, StringComparison.Ordinal))
+            {
+                team.CoachName = coachName;
+                changed = true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(seed.CrestUrl))
+        {
+            var crestUrl = seed.CrestUrl.Trim();
+            if (!string.Equals(team.CrestUrl, crestUrl, StringComparison.Ordinal))
+            {
+                team.CrestUrl = crestUrl;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            team.UpdatedAtUtc = DateTime.UtcNow;
+        }
+    }
+
+    private static string NormalizeTeamName(string? value)
+        => string.Join(
+            ' ',
+            (value ?? string.Empty)
+                .Trim()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static void ApplyEnrichedProfile(Player player, PlayerSeed seed)
+    {
+        var changed = false;
+
+        if (seed.SofaScorePlayerId.HasValue && player.SofaScorePlayerId != seed.SofaScorePlayerId)
+        {
+            player.SofaScorePlayerId = seed.SofaScorePlayerId;
+            changed = true;
+        }
+
+        var nationality = NormalizeOptional(seed.Nationality);
+        if (nationality is not null && !string.Equals(player.Nationality, nationality, StringComparison.Ordinal))
+        {
+            player.Nationality = nationality;
+            changed = true;
+        }
+
+        if (seed.HeightCm is > 0 && player.HeightCm != seed.HeightCm)
+        {
+            player.HeightCm = seed.HeightCm;
+            changed = true;
+        }
+
+        var preferredFoot = NormalizeOptional(seed.PreferredFoot);
+        if (preferredFoot is not null && !string.Equals(player.PreferredFoot, preferredFoot, StringComparison.Ordinal))
+        {
+            player.PreferredFoot = preferredFoot;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            player.UpdatedAtUtc = DateTime.UtcNow;
+        }
+    }
+
+    private static string? NormalizeOptional(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string BuildImportMetricKey(
         string name,

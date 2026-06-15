@@ -42,6 +42,13 @@ public sealed class TeamRepository(SportingDataDbContext dbContext) : ITeamRepos
             cancellationToken);
     }
 
+    public Task<bool> ExistsByShortCodeAsync(string shortCode, Guid? ignoreId = null, CancellationToken cancellationToken = default)
+    {
+        return dbContext.Teams.AnyAsync(
+            x => x.ShortCode == shortCode && (ignoreId == null || x.Id != ignoreId.Value),
+            cancellationToken);
+    }
+
     public Task AddAsync(Team team, CancellationToken cancellationToken = default)
     {
         return dbContext.Teams.AddAsync(team, cancellationToken).AsTask();

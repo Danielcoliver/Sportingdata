@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using SportingData.Api.Configuration;
 using Microsoft.OpenApi.Models;
 using SportingData.Api.Middleware;
 using SportingData.Api.Security;
@@ -11,7 +12,13 @@ using SportingData.Infrastructure;
 using SportingData.Infrastructure.Persistence;
 using SportingData.Infrastructure.Services;
 
+DotEnvLoader.LoadClosest();
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddDebug();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -19,6 +26,13 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+if (Encoding.UTF8.GetByteCount(jwtOptions.SecretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Jwt:SecretKey must be configured with at least 32 bytes. " +
+        "The development profile provides a local demo key; other environments must use an environment variable or secret store.");
+}
+
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey));
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -105,7 +119,11 @@ app.UseSwaggerUI(options =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
@@ -113,14 +131,7 @@ app.MapControllers();
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<SportingDataDbContext>();
-    await dbContext.Database.EnsureCreatedAsync();
-    if (dbContext.Database.IsNpgsql())
-    {
-        await dbContext.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE teams
-            ADD COLUMN IF NOT EXISTS "CrestUrl" character varying(512);
-            """);
-    }
+    await dbContext.Database.MigrateAsync();
 
     var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
     await seeder.SeedAsync();

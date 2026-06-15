@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportingData.Api.Security;
 using SportingData.Application.Abstractions;
+using SportingData.Application.Common;
 using SportingData.Application.Models;
 
 namespace SportingData.Api.Controllers;
@@ -197,8 +198,16 @@ public sealed class MetricsController(IMetricService metricService) : Controller
 [ApiController]
 [Authorize(Policy = AppPolicies.AdministratorOnly)]
 [Route("api/imports")]
-public sealed class ImportsController(IImportService importService) : ControllerBase
+public sealed class ImportsController(
+    IImportService importService,
+    IMetricSyncService metricSyncService) : ControllerBase
 {
+    [HttpGet("competitions")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(IReadOnlyCollection<CompetitionOptionResponse>), StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyCollection<CompetitionOptionResponse>> GetCompetitions()
+        => Ok(ImportCompetitionCatalog.GetAll());
+
     [HttpPost("sample")]
     [ProducesResponseType(typeof(ImportSummaryResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<ImportSummaryResponse>> ImportSample(CancellationToken cancellationToken)
@@ -206,6 +215,36 @@ public sealed class ImportsController(IImportService importService) : Controller
 
     [HttpPost("real")]
     [ProducesResponseType(typeof(ImportSummaryResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ImportSummaryResponse>> ImportReal(CancellationToken cancellationToken)
-        => Ok(await importService.ImportAsync(false, cancellationToken));
+    public async Task<ActionResult<ImportSummaryResponse>> ImportReal(
+        [FromQuery] RealImportRequest request,
+        CancellationToken cancellationToken)
+        => Ok(await importService.ImportAsync(
+            false,
+            cancellationToken,
+            request.CompetitionCode,
+            request.Season));
+
+    [HttpPost("metrics")]
+    [ProducesResponseType(typeof(MetricSyncResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<MetricSyncResponse>> SyncMetrics(
+        [FromBody] MetricSyncRequest request,
+        CancellationToken cancellationToken)
+        => Ok(await metricSyncService.SyncAsync(request, cancellationToken));
+}
+
+[ApiController]
+[Authorize(Policy = AppPolicies.AdministratorOnly)]
+[Route("api/tournaments")]
+public sealed class TournamentsController(IExternalSportsDataService externalSportsDataService) : ControllerBase
+{
+    [HttpGet("{competitionCode}")]
+    [ProducesResponseType(typeof(TournamentDataResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TournamentDataResponse>> Get(
+        string competitionCode,
+        [FromQuery] int season,
+        CancellationToken cancellationToken)
+        => Ok(await externalSportsDataService.GetTournamentAsync(
+            competitionCode,
+            season,
+            cancellationToken));
 }

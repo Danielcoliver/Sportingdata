@@ -5,6 +5,9 @@ const ROLE = {
   ADMINISTRATOR: 4
 };
 
+const WORLD_CUP_GROUPS = "ABCDEFGHIJKL".split("");
+const WORLD_CUP_THIRD_TARGETS = ["A", "B", "D", "E", "G", "I", "K", "L"];
+
 const ENTITY_CONFIG = {
   teams: {
     label: "Equipes",
@@ -42,8 +45,8 @@ const ENTITY_CONFIG = {
       { name: "matchDateUtc", label: "Data e hora UTC", type: "datetime-local", required: true },
       { name: "competition", label: "Competicao", type: "text", placeholder: "Premier League", required: true },
       { name: "venue", label: "Estadio", type: "text", placeholder: "Central Arena", required: true },
-      { name: "homeScore", label: "Gols mandante", type: "number", min: 0, max: 99, required: true },
-      { name: "awayScore", label: "Gols visitante", type: "number", min: 0, max: 99, required: true }
+      { name: "homeScore", label: "Gols mandante (opcional)", type: "number", min: 0, max: 99 },
+      { name: "awayScore", label: "Gols visitante (opcional)", type: "number", min: 0, max: 99 }
     ]
   },
   metrics: {
@@ -68,7 +71,13 @@ const ENTITY_CONFIG = {
       },
       { name: "playerId", label: "Jogador", type: "select", source: "players", scopeVisibility: [1] },
       { name: "teamId", label: "Equipe", type: "select", source: "teams", scopeVisibility: [2] },
-      { name: "matchId", label: "Partida", type: "select", source: "matches", scopeVisibility: [3] },
+      {
+        name: "matchId",
+        label: "Partida (opcional para jogador/equipe)",
+        type: "select",
+        source: "matches",
+        scopeVisibility: [1, 2, 3]
+      },
       { name: "recordedAtUtc", label: "Registrado em UTC", type: "datetime-local", required: true }
     ]
   }
@@ -82,65 +91,76 @@ const EXPLORER_FILTERS = {
   matches: [
     { name: "teamId", queryName: "teamId", label: "Equipe", type: "select", source: "teams" },
     { name: "fromUtc", queryName: "fromUtc", label: "De", type: "date" },
-    { name: "toUtc", queryName: "toUtc", label: "Ate", type: "date" }
+    { name: "toUtc", queryName: "toUtc", label: "Até", type: "date" }
   ],
   metrics: [
-    { name: "playerId", queryName: "playerId", label: "Jogador", type: "select", source: "players" },
     { name: "teamId", queryName: "teamId", label: "Equipe", type: "select", source: "teams" },
+    { name: "playerId", queryName: "playerId", label: "Jogador", type: "select", source: "players" },
     { name: "matchId", queryName: "matchId", label: "Partida", type: "select", source: "matches" },
-    { name: "name", queryName: "name", label: "Nome da metrica", type: "text", placeholder: "Possession" }
+    { name: "name", queryName: "name", label: "Nome da métrica", type: "text", placeholder: "Possession" }
   ]
 };
 
 const ROUTES = {
   dashboard: {
-    title: "Analytics Dashboard",
-    description: "Platform overview, live data volume and operational shortcuts.",
+    title: "Visão geral",
+    description: "Acompanhe os dados disponíveis e acesse as principais ferramentas.",
     screenId: "dashboard-screen"
   },
   explorer: {
-    title: "Data Explorer",
-    description: "Readonly query surface for teams, players, matches and metrics.",
+    title: "Explorar dados",
+    description: "Consulte equipes, jogadores, partidas e métricas com filtros simples.",
     screenId: "explorer-screen"
   },
   "manage-teams": {
-    title: "Teams Management",
-    description: "Register, edit and archive teams with the Stitch admin shell.",
+    title: "Equipes",
+    description: "Cadastre, edite e organize as equipes da plataforma.",
     screenId: "teams-screen",
     adminOnly: true,
     entity: "teams"
   },
+  "team-detail": {
+    title: "Equipe",
+    description: "Perfil, elenco e calendario da equipe.",
+    screenId: "team-detail-screen"
+  },
   "manage-players": {
-    title: "Players",
-    description: "Operate players, club assignments and core sporting attributes.",
+    title: "Jogadores",
+    description: "Gerencie atletas, vínculos com equipes e informações esportivas.",
     screenId: "players-screen",
     adminOnly: true,
     entity: "players"
   },
   "manage-matches": {
-    title: "Matches",
-    description: "Operate fixtures, calendar and scores with duplicate protection.",
+    title: "Partidas",
+    description: "Organize calendário, confrontos e placares.",
     screenId: "matches-screen",
     adminOnly: true,
     entity: "matches"
   },
   "manage-metrics": {
-    title: "Metrics",
-    description: "Operate player, team and match metrics in an admin matrix.",
+    title: "Métricas",
+    description: "Registre indicadores de jogadores, equipes e partidas.",
     screenId: "metrics-screen",
     adminOnly: true,
     entity: "metrics"
   },
   imports: {
-    title: "Data Import Hub",
-    description: "Run sample or real imports. Available only to administrators.",
+    title: "Importação",
+    description: "Importe dados de exemplo ou competições da API externa.",
     screenId: "imports-screen",
+    adminOnly: true
+  },
+  simulator: {
+    title: "Simulador de torneios",
+    description: "Monte cenários para a Copa do Mundo e a Champions League.",
+    screenId: "simulator-screen",
     adminOnly: true
   }
 };
 
 const state = {
-  token: localStorage.getItem("sportingdata-token") ?? "",
+  token: getStoredSessionValue("sportingdata-token") ?? "",
   user: parseStoredUser(),
   route: "dashboard",
   dashboard: {
@@ -157,16 +177,41 @@ const state = {
   },
   explorer: {
     entity: "teams",
-    items: []
+    items: [],
+    filters: {
+      teams: {},
+      players: {},
+      matches: {},
+      metrics: {}
+    }
   },
   management: {
     entity: "teams",
     editingId: null,
     items: []
+  },
+  teamDetail: {
+    teamId: null,
+    previousRoute: "manage-teams"
+  },
+  simulator: {
+    data: null,
+    groups: {},
+    thirdGroupOrder: [...WORLD_CUP_GROUPS],
+    rounds: [],
+    winners: {},
+    defaultWinners: {},
+    standingZone: "all",
+    lastSelection: null,
+    activeStep: "groups"
   }
 };
 
 const refs = {
+  sidebar: document.getElementById("sidebar"),
+  sidebarBackdrop: document.getElementById("sidebar-backdrop"),
+  sidebarToggle: document.getElementById("btn-toggle-sidebar"),
+  sidebarClose: document.getElementById("btn-close-sidebar"),
   authView: document.getElementById("auth-view"),
   workspaceView: document.getElementById("workspace-view"),
   status: document.getElementById("status"),
@@ -187,6 +232,7 @@ const refs = {
   statMetrics: document.getElementById("stat-metrics"),
   dashboardPreview: document.getElementById("dashboard-preview"),
   dashboardActivity: document.getElementById("dashboard-activity"),
+  teamDetailContent: document.getElementById("team-detail-content"),
   teamsSearch: document.getElementById("teams-search"),
   teamsSort: document.getElementById("teams-sort"),
   playersSearch: document.getElementById("players-search"),
@@ -194,15 +240,41 @@ const refs = {
   matchesFrom: document.getElementById("matches-from"),
   matchesTo: document.getElementById("matches-to"),
   matchesTeamFilter: document.getElementById("matches-team-filter"),
+  metricsScopeFilter: document.getElementById("metrics-scope-filter"),
   metricsTeamFilter: document.getElementById("metrics-team-filter"),
   metricsPlayerFilter: document.getElementById("metrics-player-filter"),
   metricsMatchFilter: document.getElementById("metrics-match-filter"),
   metricsNameFilter: document.getElementById("metrics-name-filter"),
+  metricsInsights: document.getElementById("metrics-insights"),
+  metricsActiveFilters: document.getElementById("metrics-active-filters"),
+  clearMetricsFilters: document.getElementById("btn-clear-metrics-filters"),
   explorerEntity: document.getElementById("explorer-entity"),
   explorerFilters: document.getElementById("explorer-filters"),
+  explorerFilterHelp: document.getElementById("explorer-filter-help"),
   explorerTitle: document.getElementById("explorer-title"),
   explorerCount: document.getElementById("explorer-count"),
   explorerResults: document.getElementById("explorer-results"),
+  importCompetition: document.getElementById("import-competition"),
+  importCompetitionStatus: document.getElementById("import-competition-status"),
+  importCompetitionReload: document.getElementById("btn-reload-competitions"),
+  importSeason: document.getElementById("import-season"),
+  importSeasonHelp: document.getElementById("import-season-help"),
+  importRealButton: document.getElementById("btn-import-real"),
+  metricSyncTeam: document.getElementById("metric-sync-team"),
+  metricSyncMaxMatches: document.getElementById("metric-sync-max-matches"),
+  metricSyncOverall: document.getElementById("metric-sync-overall"),
+  metricSyncMatches: document.getElementById("metric-sync-matches"),
+  metricSyncButton: document.getElementById("btn-sync-metrics"),
+  metricSyncEstimate: document.getElementById("metric-sync-estimate"),
+  metricSyncStatus: document.getElementById("metric-sync-status"),
+  simulatorCompetition: document.getElementById("simulator-competition"),
+  simulatorSeason: document.getElementById("simulator-season"),
+  simulatorForm: document.getElementById("simulator-form"),
+  simulatorLoadButton: document.getElementById("btn-load-tournament"),
+  simulatorResetButton: document.getElementById("btn-reset-simulator"),
+  simulatorStatus: document.getElementById("simulator-status"),
+  simulatorContent: document.getElementById("simulator-content"),
+  simulatorHelp: document.getElementById("simulator-help"),
   managementModal: document.getElementById("management-modal"),
   managementFormTitle: document.getElementById("management-form-title"),
   managementFormMode: document.getElementById("management-form-mode"),
@@ -216,12 +288,14 @@ const interactiveControls = {
 
 setupAuthTabs();
 setupNavigation();
+setupSidebar();
 setupAuthForms();
 setupExplorer();
 setupManagement();
 setupManagementFilters();
 setupGlobalSearch();
 setupActions();
+setupSimulator();
 setupInteractiveControls();
 window.addEventListener("hashchange", syncRoute);
 
@@ -234,10 +308,14 @@ if (isAuthenticated()) {
 
 function parseStoredUser() {
   try {
-    return JSON.parse(localStorage.getItem("sportingdata-user") ?? "null");
+    return JSON.parse(getStoredSessionValue("sportingdata-user") ?? "null");
   } catch {
     return null;
   }
+}
+
+function getStoredSessionValue(key) {
+  return localStorage.getItem(key) ?? sessionStorage.getItem(key);
 }
 
 function setupInteractiveControls() {
@@ -483,12 +561,50 @@ function setupAuthTabs() {
 
 function setupNavigation() {
   document.querySelectorAll("[data-route]").forEach((button) => {
-    button.addEventListener("click", () => navigate(button.dataset.route));
+    button.addEventListener("click", () => {
+      navigate(button.dataset.route);
+      closeSidebar();
+    });
   });
 
   document.querySelectorAll("[data-management-route]").forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.managementRoute));
   });
+
+  document.addEventListener("click", (event) => {
+    const teamTrigger = event.target.closest("[data-team-detail-id]");
+    if (teamTrigger) {
+      event.preventDefault();
+      navigateTeamDetail(teamTrigger.dataset.teamDetailId);
+      return;
+    }
+
+    if (event.target.closest("[data-team-detail-back]")) {
+      navigate(state.teamDetail.previousRoute || (isAdmin() ? "manage-teams" : "explorer"));
+    }
+  });
+}
+
+function setupSidebar() {
+  refs.sidebarToggle?.addEventListener("click", () => {
+    const shouldOpen = !document.body.classList.contains("sidebar-open");
+    document.body.classList.toggle("sidebar-open", shouldOpen);
+    refs.sidebarToggle.setAttribute("aria-expanded", String(shouldOpen));
+  });
+
+  refs.sidebarClose?.addEventListener("click", closeSidebar);
+  refs.sidebarBackdrop?.addEventListener("click", closeSidebar);
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 960) {
+      closeSidebar();
+    }
+  });
+}
+
+function closeSidebar() {
+  document.body.classList.remove("sidebar-open");
+  refs.sidebarToggle?.setAttribute("aria-expanded", "false");
 }
 
 function setupAuthForms() {
@@ -678,10 +794,21 @@ function setupManagementFilters() {
     [refs.matchesFrom, "change", () => renderManagementResults("matches")],
     [refs.matchesTo, "change", () => renderManagementResults("matches")],
     [refs.matchesTeamFilter, "change", () => renderManagementResults("matches")],
-    [refs.metricsTeamFilter, "change", () => renderManagementResults("metrics")],
-    [refs.metricsPlayerFilter, "change", () => renderManagementResults("metrics")],
+    [refs.metricsTeamFilter, "change", () => {
+      populateMetricsPlayerFilterOptions();
+      populateMetricsMatchFilterOptions();
+      renderManagementResults("metrics");
+    }],
+    [refs.metricsScopeFilter, "change", () => {
+      syncMetricFilterVisibility();
+      renderManagementResults("metrics");
+    }],
+    [refs.metricsPlayerFilter, "change", () => {
+      populateMetricsMatchFilterOptions();
+      renderManagementResults("metrics");
+    }],
     [refs.metricsMatchFilter, "change", () => renderManagementResults("metrics")],
-    [refs.metricsNameFilter, "input", () => renderManagementResults("metrics")]
+    [refs.metricsNameFilter, "change", () => renderManagementResults("metrics")]
   ];
 
   bindings.forEach(([element, eventName, handler]) => {
@@ -729,8 +856,9 @@ function setupActions() {
       setOutput(data);
       await refreshLookups();
       await refreshDashboard();
-      if (state.management.entity) {
-        await loadManagementItems(state.management.entity);
+      const managementEntity = ROUTES[state.route]?.entity;
+      if (managementEntity) {
+        await loadManagementItems(managementEntity);
       }
       setStatus("Importacao amostral concluida.");
     }, false);
@@ -739,15 +867,156 @@ function setupActions() {
   document.getElementById("btn-import-real").addEventListener("click", async () => {
     await guardedAction(async () => {
       ensureAdmin();
-      setStatus("Importando dados reais...");
-      const data = await apiRequest("/api/imports/real", { method: "POST" });
-      setOutput(data);
-      await refreshLookups();
-      await refreshDashboard();
-      if (state.management.entity) {
-        await loadManagementItems(state.management.entity);
+      const competitionCode = refs.importCompetition.value;
+      const season = Number.parseInt(refs.importSeason.value, 10);
+      const maximumSeason = new Date().getUTCFullYear() + 1;
+
+      if (!competitionCode) {
+        refs.importCompetition.closest(".stitch-control-shell")
+          ?.querySelector(".stitch-select-trigger")
+          ?.focus();
+        throw new Error("Selecione uma competicao para importar.");
       }
-      setStatus("Importacao real concluida.");
+
+      if (!Number.isInteger(season) || season < 1900 || season > maximumSeason) {
+        refs.importSeason.focus();
+        throw new Error(`Informe uma temporada entre 1900 e ${maximumSeason}.`);
+      }
+
+      if (competitionCode === "WC" && !isWorldCupEditionYear(season)) {
+        refs.importSeason.focus();
+        throw new Error("Para WC, informe o ano da edicao da Copa do Mundo, por exemplo 2022 ou 2026.");
+      }
+
+      const query = new URLSearchParams({
+        competitionCode,
+        season: String(season)
+      });
+
+      refs.importRealButton.disabled = true;
+      refs.importRealButton.setAttribute("aria-busy", "true");
+      const importPeriod = competitionCode === "WC"
+        ? `edicao ${season}`
+        : `temporada ${season}`;
+      setStatus(`Importando ${competitionCode}, ${importPeriod}...`);
+
+      try {
+        const data = await apiRequest(`/api/imports/real?${query}`, { method: "POST" });
+        setOutput(data);
+        await refreshLookups();
+        await refreshDashboard();
+        const managementEntity = ROUTES[state.route]?.entity;
+        if (managementEntity) {
+          await loadManagementItems(managementEntity);
+        }
+
+        const importedRecords = [
+          data.teamsImported,
+          data.playersImported,
+          data.matchesImported,
+          data.metricsImported
+        ].reduce((total, count) => total + (Number(count) || 0), 0);
+
+        if (importedRecords === 0) {
+          const source = data.usedCachedData ? "cache PostgreSQL" : "API externa";
+          setStatus(
+            `Importacao de ${competitionCode}, ${importPeriod}, concluida. ` +
+            `Nenhum registro novo; os dados ja estavam atualizados (${source}).`
+          );
+        } else {
+          setStatus(
+            `Importacao de ${competitionCode}, ${importPeriod}, concluida: ` +
+            `${importedRecords} registros adicionados ou atualizados.`
+          );
+        }
+      } finally {
+        refs.importRealButton.removeAttribute("aria-busy");
+        syncImportAvailability();
+      }
+    }, false);
+  });
+
+  refs.importCompetition.addEventListener("change", () => {
+    syncImportSeasonForCompetition();
+    syncImportAvailability();
+  });
+  refs.importCompetitionReload.addEventListener("click", async () => {
+    await loadImportCompetitions(true);
+  });
+
+  [
+    refs.metricSyncTeam,
+    refs.metricSyncMaxMatches,
+    refs.metricSyncOverall,
+    refs.metricSyncMatches
+  ].forEach((element) => {
+    element?.addEventListener("change", syncMetricSyncAvailability);
+    if (element === refs.metricSyncMaxMatches) {
+      element?.addEventListener("input", syncMetricSyncAvailability);
+    }
+  });
+
+  refs.metricSyncButton?.addEventListener("click", async () => {
+    await guardedAction(async () => {
+      ensureAdmin();
+      const teamId = refs.metricSyncTeam.value;
+      const maxMatches = Number.parseInt(refs.metricSyncMaxMatches.value, 10);
+      const includeOverall = refs.metricSyncOverall.checked;
+      const includeMatches = refs.metricSyncMatches.checked;
+
+      if (!teamId) {
+        refs.metricSyncTeam.closest(".stitch-control-shell")
+          ?.querySelector(".stitch-select-trigger")
+          ?.focus();
+        throw new Error("Selecione uma equipe para sincronizar.");
+      }
+
+      if (!includeOverall && !includeMatches) {
+        throw new Error("Selecione metricas gerais, por partida, ou ambas.");
+      }
+
+      if (includeMatches && (!Number.isInteger(maxMatches) || maxMatches < 1 || maxMatches > 10)) {
+        refs.metricSyncMaxMatches.focus();
+        throw new Error("Informe entre 1 e 10 partidas recentes.");
+      }
+
+      const selectedTeam = state.lookups.teams.find((team) => team.id === teamId);
+      refs.metricSyncButton.disabled = true;
+      refs.metricSyncButton.setAttribute("aria-busy", "true");
+      refs.metricSyncStatus.textContent =
+        `Sincronizando ${selectedTeam?.name ?? "equipe"}. A API respeitara o intervalo de 13 segundos...`;
+      setStatus(`Sincronizando metricas de ${selectedTeam?.name ?? "equipe"}...`);
+
+      try {
+        const data = await apiRequest("/api/imports/metrics", {
+          method: "POST",
+          body: JSON.stringify({
+            teamId,
+            maxMatches: includeMatches ? maxMatches : 0,
+            includeOverall,
+            includeMatches
+          })
+        });
+        setOutput(data);
+        await refreshLookups();
+        await refreshDashboard();
+
+        const totalMetrics = [
+          data.playerOverallMetricsUpserted,
+          data.teamOverallMetricsUpserted,
+          data.playerMatchMetricsUpserted,
+          data.teamMatchMetricsUpserted
+        ].reduce((total, count) => total + (Number(count) || 0), 0);
+        refs.metricSyncStatus.textContent =
+          `${totalMetrics} metricas atualizadas em ${data.matchesProcessed} partidas; ` +
+          `${data.requestsMade} chamadas externas e ${data.cacheHits} respostas do cache.`;
+        setStatus(
+          `Metricas de ${data.teamName} sincronizadas: ${totalMetrics} indicadores atualizados.`
+        );
+      } finally {
+        refs.metricSyncButton.removeAttribute("aria-busy");
+        syncMetricSyncAvailability();
+      }
     }, false);
   });
 
@@ -755,6 +1024,162 @@ function setupActions() {
     clearSession();
     navigate("dashboard");
   });
+
+  refs.clearMetricsFilters?.addEventListener("click", clearMetricsFilters);
+  refs.metricsInsights?.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-metric-type]");
+    if (!trigger) {
+      return;
+    }
+
+    refs.metricsNameFilter.value = trigger.dataset.metricType ?? "";
+    syncEnhancedSelect(refs.metricsNameFilter);
+    renderManagementResults("metrics");
+  });
+}
+
+function setupSimulator() {
+  refs.simulatorCompetition.addEventListener("change", () => {
+    const isWorldCup = refs.simulatorCompetition.value === "WC";
+    refs.simulatorSeason.value = isWorldCup ? "2026" : "2025";
+    refs.simulatorHelp.textContent = isWorldCup
+      ? "A Copa usa o ano da edicao. O formato implementado e o oficial de 2026, com 12 grupos."
+      : "A Champions usa o ano inicial da temporada. Exemplo: 2025 representa 2025/26.";
+  });
+
+  refs.simulatorForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await loadTournamentSimulator();
+  });
+
+  refs.simulatorResetButton.addEventListener("click", () => {
+    if (!state.simulator.data) {
+      return;
+    }
+
+    initializeTournamentSimulator(state.simulator.data);
+    renderTournamentSimulator();
+    refs.simulatorStatus.textContent = "Simulacao restaurada para o estado inicial.";
+  });
+
+  refs.simulatorContent.addEventListener("click", (event) => {
+    const stepButton = event.target.closest("[data-simulator-step]");
+    if (stepButton) {
+      state.simulator.activeStep = stepButton.dataset.simulatorStep;
+      renderTournamentSimulator();
+      document.getElementById("simulator-workspace")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+      return;
+    }
+
+    const positionButton = event.target.closest("[data-group-position]");
+    if (positionButton) {
+      animateWorldCupGroupPosition(
+        positionButton.dataset.group,
+        Number(positionButton.dataset.groupIndex),
+        Number(positionButton.dataset.groupPosition));
+      return;
+    }
+
+    const thirdMove = event.target.closest("[data-third-move]");
+    if (thirdMove) {
+      moveWorldCupThirdGroup(
+        Number(thirdMove.dataset.thirdIndex),
+        Number(thirdMove.dataset.thirdMove));
+      return;
+    }
+
+    const zoneButton = event.target.closest("[data-standing-zone]");
+    if (zoneButton) {
+      state.simulator.standingZone = zoneButton.dataset.standingZone || "all";
+      renderTournamentSimulator();
+      return;
+    }
+
+    const winnerButton = event.target.closest("[data-bracket-match][data-team-key]");
+    if (winnerButton && !winnerButton.disabled) {
+      state.simulator.winners[winnerButton.dataset.bracketMatch] = winnerButton.dataset.teamKey;
+      state.simulator.lastSelection = {
+        matchId: winnerButton.dataset.bracketMatch,
+        teamKey: winnerButton.dataset.teamKey
+      };
+      renderTournamentSimulator();
+      window.setTimeout(() => {
+        state.simulator.lastSelection = null;
+      }, 0);
+    }
+  });
+}
+
+async function loadTournamentSimulator() {
+  await guardedAction(async () => {
+    ensureAdmin();
+    const competitionCode = refs.simulatorCompetition.value;
+    const season = Number.parseInt(refs.simulatorSeason.value, 10);
+    const maximumSeason = new Date().getUTCFullYear() + 1;
+
+    if (!["WC", "CL"].includes(competitionCode)) {
+      throw new Error("Escolha WC ou CL para o simulador.");
+    }
+
+    if (!Number.isInteger(season) || season < 1900 || season > maximumSeason) {
+      refs.simulatorSeason.focus();
+      throw new Error(`Informe uma temporada entre 1900 e ${maximumSeason}.`);
+    }
+
+    if (competitionCode === "WC" && !isWorldCupEditionYear(season)) {
+      refs.simulatorSeason.focus();
+      throw new Error("Para WC, use um ano de edicao valido, como 2026.");
+    }
+
+    refs.simulatorLoadButton.disabled = true;
+    refs.simulatorLoadButton.setAttribute("aria-busy", "true");
+    refs.simulatorResetButton.disabled = true;
+    refs.simulatorStatus.textContent = `Carregando ${competitionCode} ${season}...`;
+    refs.simulatorContent.className = "simulator-loading";
+    refs.simulatorContent.innerHTML = `
+      <span class="material-symbols-outlined">progress_activity</span>
+      <strong>Carregando regras e confrontos</strong>
+      <span>A primeira consulta pode aguardar o limite da API externa.</span>
+    `;
+
+    try {
+      const data = await apiRequest(
+        `/api/tournaments/${encodeURIComponent(competitionCode)}?season=${encodeURIComponent(season)}`
+      );
+      initializeTournamentSimulator(data);
+      renderTournamentSimulator();
+
+      const source = data.fromCache ? "cache PostgreSQL" : "API externa";
+      refs.simulatorStatus.textContent =
+        `${competitionCode} ${season} carregada: ${data.matches.length} partidas, via ${source}.`;
+      setStatus(`Simulador de ${competitionCode} ${season} carregado via ${source}.`);
+      setOutput({
+        competitionCode: data.competitionCode,
+        season: data.season,
+        format: data.format,
+        teams: data.teams.length,
+        matches: data.matches.length,
+        standings: data.standings.length,
+        fromCache: data.fromCache,
+        sourceFetchedAtUtc: data.sourceFetchedAtUtc
+      });
+    } catch (error) {
+      refs.simulatorContent.className = "simulator-error";
+      refs.simulatorContent.innerHTML = `
+        <strong>Nao foi possivel carregar o torneio</strong>
+        <span>${escapeHtml(error?.message ?? "Erro inesperado.")}</span>
+      `;
+      refs.simulatorStatus.textContent = error?.message ?? "Falha ao carregar o torneio.";
+      throw error;
+    } finally {
+      refs.simulatorLoadButton.disabled = false;
+      refs.simulatorLoadButton.removeAttribute("aria-busy");
+      refs.simulatorResetButton.disabled = !state.simulator.data;
+    }
+  }, true);
 }
 
 function syncUi() {
@@ -787,7 +1212,7 @@ function syncUi() {
   refs.permissionSummary.textContent = admin
     ? "Seu perfil pode acessar exploracao, importacao e rotas administrativas protegidas."
     : "Seu perfil navega apenas pelas rotas de leitura. Acoes administrativas ficam ocultas e protegidas na API.";
-  refs.tokenPreview.textContent = state.token ? `${state.token.slice(0, 56)}...` : "Token indisponivel";
+  refs.tokenPreview.textContent = state.token ? "Token ativo nesta sessao" : "Token indisponivel";
 
   document.querySelectorAll("[data-admin-only]").forEach((element) => {
     element.classList.toggle("is-hidden", !admin);
@@ -798,6 +1223,7 @@ function syncRoute() {
   const desiredRoute = getRouteFromHash();
   const nextRoute = getAllowedRoute(desiredRoute);
   const routeConfig = ROUTES[nextRoute];
+  const previousRoute = state.route;
 
   state.route = nextRoute;
   refs.screenTitle.textContent = routeConfig.title;
@@ -814,6 +1240,10 @@ function syncRoute() {
   document.querySelectorAll(".screen").forEach((screen) => {
     screen.classList.toggle("is-active", screen.id === routeConfig.screenId);
   });
+
+  if (previousRoute !== nextRoute) {
+    scrollWorkspaceToTop();
+  }
 
   if (routeConfig.entity) {
     if (state.management.entity !== routeConfig.entity) {
@@ -836,7 +1266,15 @@ function syncRoute() {
     renderExplorerFilters();
   }
 
-  if (desiredRoute !== nextRoute && location.hash !== `#${nextRoute}`) {
+  if (routeConfig.screenId === "team-detail-screen") {
+    renderTeamDetail();
+  }
+
+  const expectedHash = nextRoute === "team-detail" && state.teamDetail.teamId
+    ? `#team/${encodeURIComponent(state.teamDetail.teamId)}`
+    : `#${nextRoute}`;
+
+  if (desiredRoute !== nextRoute && location.hash !== expectedHash) {
     location.hash = `#${nextRoute}`;
     return;
   }
@@ -844,6 +1282,14 @@ function syncRoute() {
 
 function getRouteFromHash() {
   const route = (location.hash || "#dashboard").replace(/^#/, "");
+  if (route.startsWith("team/")) {
+    const teamId = decodeURIComponent(route.slice("team/".length)).trim();
+    if (teamId) {
+      state.teamDetail.teamId = teamId;
+      return "team-detail";
+    }
+  }
+
   return ROUTES[route] ? route : "dashboard";
 }
 
@@ -866,14 +1312,143 @@ function getAllowedRoute(route) {
 }
 
 function navigate(route) {
+  scrollWorkspaceToTop();
   location.hash = `#${route}`;
+}
+
+function navigateTeamDetail(teamId) {
+  if (!teamId) {
+    return;
+  }
+
+  if (state.route !== "team-detail" && ROUTES[state.route]) {
+    state.teamDetail.previousRoute = state.route;
+  }
+
+  state.teamDetail.teamId = String(teamId);
+  scrollWorkspaceToTop();
+  location.hash = `#team/${encodeURIComponent(teamId)}`;
+}
+
+function scrollWorkspaceToTop() {
+  document.querySelector(".app-main")?.scrollTo({
+    top: 0,
+    behavior: "auto"
+  });
 }
 
 async function initializePrivateWorkspace() {
   syncUi();
-  await Promise.all([refreshDashboard(), refreshLookups()]);
+  const results = await Promise.allSettled([
+    refreshDashboard(),
+    refreshLookups(),
+    loadImportCompetitions()
+  ]);
+  const workspaceFailure = results.find((result) => result.status === "rejected");
+  if (workspaceFailure) {
+    handleError(workspaceFailure.reason);
+  }
+
   renderExplorerFilters();
   syncRoute();
+}
+
+async function loadImportCompetitions(showGlobalStatus = false) {
+  if (!isAdmin() || !refs.importCompetition || !refs.importSeason) {
+    return false;
+  }
+
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const maximumSeason = currentYear + 1;
+  const defaultSeason = now.getUTCMonth() < 6 ? currentYear - 1 : currentYear;
+
+  refs.importSeason.max = String(maximumSeason);
+  if (!refs.importSeason.value) {
+    refs.importSeason.value = String(defaultSeason);
+  }
+
+  setImportCompetitionLoading();
+
+  try {
+    const competitions = await apiRequest("/api/imports/competitions", {}, false);
+    if (!Array.isArray(competitions) || competitions.length === 0) {
+      throw new Error("A API nao retornou competicoes disponiveis.");
+    }
+
+    refs.importCompetition.disabled = false;
+    populateSelect(
+      refs.importCompetition,
+      competitions.map((competition) => ({
+        value: competition.code,
+        label: `${competition.code} - ${competition.name}`
+      })),
+      "Selecione uma competicao"
+    );
+    refs.importCompetitionStatus.textContent = `${competitions.length} competicoes disponiveis.`;
+    refs.importCompetitionReload.classList.add("is-hidden");
+    syncImportSeasonForCompetition();
+    syncImportAvailability();
+    return true;
+  } catch (error) {
+    refs.importCompetition.disabled = true;
+    populateSelect(refs.importCompetition, [], "Falha ao carregar competicoes");
+    refs.importCompetitionStatus.textContent = "Nao foi possivel carregar as competicoes.";
+    refs.importCompetitionReload.classList.remove("is-hidden");
+    syncImportAvailability();
+
+    if (showGlobalStatus) {
+      handleError(error);
+    }
+
+    return false;
+  }
+}
+
+function setImportCompetitionLoading() {
+  refs.importCompetition.disabled = true;
+  populateSelect(refs.importCompetition, [], "Carregando competicoes...");
+  refs.importCompetitionStatus.textContent = "Carregando competicoes...";
+  refs.importCompetitionReload.classList.add("is-hidden");
+  syncImportAvailability();
+}
+
+function syncImportAvailability() {
+  const catalogReady = Boolean(
+    refs.importCompetition &&
+    !refs.importCompetition.disabled &&
+    refs.importCompetition.value
+  );
+  const importInProgress = refs.importRealButton?.getAttribute("aria-busy") === "true";
+
+  refs.importRealButton.disabled = !catalogReady || importInProgress;
+}
+
+function syncImportSeasonForCompetition() {
+  if (!refs.importCompetition || !refs.importSeason || !refs.importSeasonHelp) {
+    return;
+  }
+
+  if (refs.importCompetition.value === "WC") {
+    const currentYear = new Date().getUTCFullYear();
+    const editionYear = getRelevantWorldCupEdition(currentYear);
+    refs.importSeason.value = String(editionYear);
+    refs.importSeasonHelp.textContent =
+      `Para a Copa do Mundo, use o ano da edicao. Edicao aplicavel: ${editionYear}.`;
+    return;
+  }
+
+  refs.importSeasonHelp.textContent =
+    "Use o ano inicial da temporada, por exemplo 2025 para a temporada europeia 2025/26.";
+}
+
+function getRelevantWorldCupEdition(currentYear) {
+  const nextEdition = 2022 + Math.ceil((currentYear - 2022) / 4) * 4;
+  return nextEdition <= currentYear + 1 ? nextEdition : nextEdition - 4;
+}
+
+function isWorldCupEditionYear(year) {
+  return Number.isInteger(year) && (year - 2022) % 4 === 0;
 }
 
 function persistSession(authResponse) {
@@ -884,8 +1459,16 @@ function persistSession(authResponse) {
     role: authResponse.role
   };
 
-  localStorage.setItem("sportingdata-token", state.token);
-  localStorage.setItem("sportingdata-user", JSON.stringify(state.user));
+  const rememberSession = document.getElementById("remember-session")?.checked ?? false;
+  const storage = rememberSession ? localStorage : sessionStorage;
+
+  localStorage.removeItem("sportingdata-token");
+  localStorage.removeItem("sportingdata-user");
+  sessionStorage.removeItem("sportingdata-token");
+  sessionStorage.removeItem("sportingdata-user");
+
+  storage.setItem("sportingdata-token", state.token);
+  storage.setItem("sportingdata-user", JSON.stringify(state.user));
   syncUi();
 }
 
@@ -894,11 +1477,22 @@ function clearSession() {
   state.user = null;
   state.dashboard = { teams: 0, players: 0, matches: 0, metrics: 0 };
   state.lookups = { teams: [], players: [], matches: [], metrics: [] };
-  state.explorer = { entity: "teams", items: [] };
+  state.explorer = {
+    entity: "teams",
+    items: [],
+    filters: {
+      teams: {},
+      players: {},
+      matches: {},
+      metrics: {}
+    }
+  };
   state.management = { entity: "teams", editingId: null, items: [] };
 
   localStorage.removeItem("sportingdata-token");
   localStorage.removeItem("sportingdata-user");
+  sessionStorage.removeItem("sportingdata-token");
+  sessionStorage.removeItem("sportingdata-user");
 
   refs.statTeams.textContent = "0";
   refs.statPlayers.textContent = "0";
@@ -946,10 +1540,17 @@ async function apiRequest(path, options = {}, requiresAuth = true) {
     headers.Authorization = `Bearer ${state.token}`;
   }
 
-  const response = await fetch(path, {
-    ...options,
-    headers
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      ...options,
+      headers
+    });
+  } catch {
+    throw new Error(
+      "Nao foi possivel conectar com a API. Reinicie o projeto e acesse http://localhost:5000."
+    );
+  }
 
   const text = await response.text();
   let data = null;
@@ -1024,6 +1625,7 @@ async function refreshLookups() {
   state.lookups.metrics = Array.isArray(metrics) ? metrics : [];
 
   populateManagementFilterOptions();
+  populateMetricSyncTeams();
   renderDashboardPreview();
   renderDashboardActivity();
   renderExplorerFilters();
@@ -1031,12 +1633,18 @@ async function refreshLookups() {
   if (ROUTES[state.route]?.entity) {
     renderManagementScreen(ROUTES[state.route].entity);
   }
+
+  if (state.route === "team-detail") {
+    renderTeamDetail();
+  }
 }
 
 async function runExplorer() {
   await guardedAction(async () => {
     const entity = refs.explorerEntity.value;
-    const params = buildQueryParams(EXPLORER_FILTERS[entity], refs.explorerFilters);
+    const filterValues = rememberExplorerFilterValues(entity);
+    validateExplorerFilterValues(entity, filterValues);
+    const params = buildExplorerQueryParams(entity, filterValues);
     const path = buildCollectionPath(entity, params);
 
     state.explorer.entity = entity;
@@ -1046,17 +1654,277 @@ async function runExplorer() {
 
     renderExplorerResults();
     setOutput(data);
-    setStatus("Consulta concluida.");
+    setStatus(
+      state.explorer.items.length
+        ? `Consulta concluída: ${state.explorer.items.length} ${state.explorer.items.length === 1 ? "registro encontrado" : "registros encontrados"}.`
+        : "Consulta concluída, mas nenhum registro importado corresponde aos filtros."
+    );
   }, false);
 }
 
-function renderExplorerFilters() {
+function populateMetricSyncTeams() {
+  if (!refs.metricSyncTeam) {
+    return;
+  }
+
+  const currentValue = refs.metricSyncTeam.value;
+  populateSelect(
+    refs.metricSyncTeam,
+    state.lookups.teams.map((team) => ({
+      value: team.id,
+      label: team.name
+    })),
+    "Selecione uma equipe"
+  );
+  if (state.lookups.teams.some((team) => team.id === currentValue)) {
+    refs.metricSyncTeam.value = currentValue;
+    syncEnhancedSelect(refs.metricSyncTeam);
+  }
+
+  syncMetricSyncAvailability();
+}
+
+function syncMetricSyncAvailability() {
+  if (!refs.metricSyncButton) {
+    return;
+  }
+
+  const team = state.lookups.teams.find((item) => item.id === refs.metricSyncTeam.value);
+  const includeOverall = refs.metricSyncOverall.checked;
+  const includeMatches = refs.metricSyncMatches.checked;
+  const maxMatches = Number.parseInt(refs.metricSyncMaxMatches.value, 10);
+  const validMatches = !includeMatches ||
+    (Number.isInteger(maxMatches) && maxMatches >= 1 && maxMatches <= 10);
+  const busy = refs.metricSyncButton.getAttribute("aria-busy") === "true";
+
+  refs.metricSyncMaxMatches.disabled = !includeMatches;
+  refs.metricSyncButton.disabled =
+    !team || (!includeOverall && !includeMatches) || !validMatches || busy;
+
+  if (!team) {
+    refs.metricSyncEstimate.textContent =
+      "Selecione uma equipe para calcular o custo maximo.";
+    return;
+  }
+
+  if (!includeOverall && !includeMatches) {
+    refs.metricSyncEstimate.textContent =
+      "Escolha pelo menos um tipo de metrica.";
+    return;
+  }
+
+  const estimatedCalls =
+    1 +
+    (team.sofaScoreTeamId ? 0 : 1) +
+    (includeOverall ? 2 : 0) +
+    (includeMatches && validMatches ? maxMatches * 2 : 0);
+  const estimatedSeconds = Math.max(estimatedCalls - 1, 0) * 13;
+  const estimatedMinutes = Math.ceil(estimatedSeconds / 60);
+  refs.metricSyncEstimate.textContent =
+    `Custo maximo: ${estimatedCalls} chamadas externas, cerca de ${estimatedMinutes} min. ` +
+    "Respostas ja armazenadas no PostgreSQL nao gastam a cota.";
+}
+
+function renderExplorerFilters(captureCurrentValues = true) {
   const entity = refs.explorerEntity.value || state.explorer.entity;
+  const renderedEntity = refs.explorerFilters.dataset.entity;
+  if (captureCurrentValues && refs.explorerFilters.children.length && renderedEntity) {
+    rememberExplorerFilterValues(renderedEntity);
+  }
+
   state.explorer.entity = entity;
   refs.explorerEntity.value = entity;
-  refs.explorerFilters.innerHTML = renderFieldGroup(EXPLORER_FILTERS[entity], {});
+  const values = state.explorer.filters[entity] ?? {};
+  const fields = getExplorerFilterFields(entity, values);
+  refs.explorerFilters.innerHTML = renderFieldGroup(fields, values);
+  refs.explorerFilters.dataset.entity = entity;
   syncEnhancedSelect(refs.explorerEntity);
   enhanceInteractiveControls(refs.explorerFilters);
+  bindExplorerFilterBehavior(entity);
+  renderExplorerFilterHelp(entity, values);
+}
+
+function getExplorerFilterFields(entity, values) {
+  if (entity === "matches") {
+    const matchCounts = new Map();
+    state.lookups.matches.forEach((match) => {
+      [match.homeTeamId, match.awayTeamId].forEach((teamId) => {
+        const key = String(teamId);
+        matchCounts.set(key, (matchCounts.get(key) ?? 0) + 1);
+      });
+    });
+
+    return EXPLORER_FILTERS.matches.map((field) => {
+      if (field.source !== "teams") {
+        return field;
+      }
+
+      return {
+        ...field,
+        options: state.lookups.teams
+          .filter((team) => matchCounts.has(String(team.id)))
+          .map((team) => {
+            const matchCount = matchCounts.get(String(team.id)) ?? 0;
+            return {
+              value: team.id,
+              label: `${team.name} (${team.shortCode}) · ${matchCount} ${matchCount === 1 ? "partida" : "partidas"}`
+            };
+          })
+          .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"))
+      };
+    });
+  }
+
+  if (entity !== "metrics") {
+    return EXPLORER_FILTERS[entity];
+  }
+
+  const selectedPlayer = state.lookups.players.find(
+    (player) => String(player.id) === String(values.playerId ?? ""));
+  const contextTeamId = String(values.teamId || selectedPlayer?.teamId || "");
+  const players = contextTeamId
+    ? state.lookups.players.filter((player) => String(player.teamId) === contextTeamId)
+    : state.lookups.players;
+  const matches = contextTeamId
+    ? state.lookups.matches.filter((match) => matchIncludesTeam(match, contextTeamId))
+    : state.lookups.matches;
+
+  return EXPLORER_FILTERS.metrics.map((field) => {
+    if (field.source === "players") {
+      return {
+        ...field,
+        options: players
+          .map((player) => ({
+            value: player.id,
+            label: `${player.fullName} - ${player.teamName || resolveTeamName(player.teamId) || "Sem equipe"}`
+          }))
+          .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"))
+      };
+    }
+
+    if (field.source === "matches") {
+      return {
+        ...field,
+        options: matches
+          .map((match) => ({
+            value: match.id,
+            label: `${match.homeTeamName} x ${match.awayTeamName} - ${formatDate(match.matchDateUtc)}`
+          }))
+          .sort((left, right) => left.label.localeCompare(right.label, "pt-BR"))
+      };
+    }
+
+    return field;
+  });
+}
+
+function bindExplorerFilterBehavior(entity) {
+  refs.explorerFilters.querySelectorAll("select, input").forEach((input) => {
+    input.addEventListener("change", () => {
+      const values = rememberExplorerFilterValues(entity);
+      if (entity !== "metrics") {
+        renderExplorerFilterHelp(entity, values);
+        return;
+      }
+
+      if (input.name === "teamId") {
+        const player = state.lookups.players.find(
+          (entry) => String(entry.id) === String(values.playerId ?? ""));
+        if (player && String(player.teamId) !== String(values.teamId)) {
+          values.playerId = "";
+        }
+
+        const match = state.lookups.matches.find(
+          (entry) => String(entry.id) === String(values.matchId ?? ""));
+        if (match && values.teamId && !matchIncludesTeam(match, values.teamId)) {
+          values.matchId = "";
+        }
+      }
+
+      if (input.name === "playerId") {
+        const player = state.lookups.players.find(
+          (entry) => String(entry.id) === String(values.playerId ?? ""));
+        if (player) {
+          values.teamId = String(player.teamId);
+        }
+
+        const match = state.lookups.matches.find(
+          (entry) => String(entry.id) === String(values.matchId ?? ""));
+        if (match && values.teamId && !matchIncludesTeam(match, values.teamId)) {
+          values.matchId = "";
+        }
+      }
+
+      state.explorer.filters.metrics = values;
+      renderExplorerFilters(false);
+    });
+  });
+}
+
+function rememberExplorerFilterValues(entity) {
+  const values = { ...(state.explorer.filters[entity] ?? {}) };
+  EXPLORER_FILTERS[entity].forEach((filter) => {
+    const input = refs.explorerFilters.querySelector(`[name="${filter.name}"]`);
+    if (input) {
+      values[filter.name] = input.value;
+    }
+  });
+
+  state.explorer.filters[entity] = values;
+  return values;
+}
+
+function renderExplorerFilterHelp(entity, values) {
+  if (!refs.explorerFilterHelp) {
+    return;
+  }
+
+  if (entity === "matches") {
+    const teamMatchCount = values.teamId
+      ? state.lookups.matches.filter((match) => matchIncludesTeam(match, values.teamId)).length
+      : state.lookups.matches.length;
+    refs.explorerFilterHelp.textContent =
+      `Há ${teamMatchCount} ${teamMatchCount === 1 ? "partida importada disponível" : "partidas importadas disponíveis"} para esta seleção. ` +
+      "O período inclui os dias inicial e final completos, considerando horários em UTC.";
+    return;
+  }
+
+  if (entity !== "metrics") {
+    refs.explorerFilterHelp.textContent = "";
+    return;
+  }
+
+  const player = state.lookups.players.find(
+    (entry) => String(entry.id) === String(values.playerId ?? ""));
+  const teamName = resolveTeamName(values.teamId || player?.teamId);
+
+  if (values.matchId) {
+    refs.explorerFilterHelp.textContent =
+      "A consulta usará a partida como referência. Equipe e jogador apenas refinam as opções disponíveis.";
+    return;
+  }
+
+  if (player) {
+    refs.explorerFilterHelp.textContent =
+      `As partidas exibidas pertencem à equipe ${teamName || "do jogador"}. ` +
+      "O banco atual não registra escalações ou minutos jogados, então não é possível afirmar em quais partidas o atleta entrou em campo.";
+    return;
+  }
+
+  if (values.teamId) {
+    refs.explorerFilterHelp.textContent =
+      `Jogadores e partidas foram limitados à equipe ${teamName || "selecionada"}.`;
+    return;
+  }
+
+  refs.explorerFilterHelp.textContent =
+    "Selecione uma equipe para limitar jogadores e partidas. Cada métrica possui apenas uma referência: partida, jogador ou equipe.";
+}
+
+function matchIncludesTeam(match, teamId) {
+  const normalizedTeamId = String(teamId ?? "");
+  return normalizedTeamId &&
+    (String(match.homeTeamId) === normalizedTeamId || String(match.awayTeamId) === normalizedTeamId);
 }
 
 function renderManagementScreen(entity) {
@@ -1301,6 +2169,10 @@ function normalizeManagementPayload(entity, payload) {
       throw new Error("Mandante e visitante nao podem ser o mesmo time.");
     }
 
+    if ((payload.homeScore === null) !== (payload.awayScore === null)) {
+      throw new Error("Informe os dois placares ou deixe ambos em branco.");
+    }
+
     return {
       ...payload,
       competition: payload.competition?.trim(),
@@ -1358,24 +2230,54 @@ function shouldParseSelectAsNumber(field, rawValue) {
   return /^-?\d+(\.\d+)?$/.test(String(rawValue));
 }
 
-function buildQueryParams(filters, container) {
+function buildExplorerQueryParams(entity, values) {
   const params = new URLSearchParams();
 
-  filters.forEach((filter) => {
-    const input = container.querySelector(`[name="${filter.name}"]`);
-    if (!input || !input.value) {
-      return;
+  if (entity === "matches") {
+    if (values.teamId) {
+      params.set("teamId", values.teamId);
+    }
+    if (values.fromUtc) {
+      params.set("fromUtc", buildUtcDayBoundary(values.fromUtc, false));
+    }
+    if (values.toUtc) {
+      params.set("toUtc", buildUtcDayBoundary(values.toUtc, true));
+    }
+    return params;
+  }
+
+  if (entity === "metrics") {
+    if (values.matchId) {
+      params.set("matchId", values.matchId);
+    } else if (values.playerId) {
+      params.set("playerId", values.playerId);
+    } else if (values.teamId) {
+      params.set("teamId", values.teamId);
     }
 
-    if (filter.type === "date") {
-      params.set(filter.queryName, new Date(input.value).toISOString());
-      return;
+    if (values.name?.trim()) {
+      params.set("name", values.name.trim());
     }
+    return params;
+  }
 
-    params.set(filter.queryName, input.value);
+  EXPLORER_FILTERS[entity].forEach((filter) => {
+    const value = values[filter.name];
+    if (value) {
+      params.set(filter.queryName, value);
+    }
   });
-
   return params;
+}
+
+function buildUtcDayBoundary(value, endOfDay) {
+  return `${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`;
+}
+
+function validateExplorerFilterValues(entity, values) {
+  if (entity === "matches" && values.fromUtc && values.toUtc && values.fromUtc > values.toUtc) {
+    throw new Error("A data inicial não pode ser posterior à data final.");
+  }
 }
 
 function buildCollectionPath(entity, params) {
@@ -1420,7 +2322,11 @@ function renderDashboardPreview() {
                 <tr>
                   <td class="mono-cell">#MT-${escapeHtml(String(match.id ?? "").padStart(4, "0"))}</td>
                   <td>
-                    <span class="entity-title">${escapeHtml(`${match.homeTeamName ?? "-"} vs ${match.awayTeamName ?? "-"}`)}</span>
+                    <span class="dashboard-match-teams">
+                      ${renderTeamNameLink(match.homeTeamId, match.homeTeamName)}
+                      <span class="dashboard-match-versus">vs</span>
+                      ${renderTeamNameLink(match.awayTeamId, match.awayTeamName)}
+                    </span>
                     <span class="entity-subtitle">${escapeHtml(match.competition ?? formatDateTime(match.matchDateUtc))}</span>
                   </td>
                   <td class="align-right mono-cell">${escapeHtml(getMatchScore(match))}</td>
@@ -1493,7 +2399,11 @@ function renderExplorerResults() {
 
   if (!filteredItems.length) {
     refs.explorerResults.className = "table-host empty-state";
-    refs.explorerResults.textContent = "No records found with the applied filters.";
+    refs.explorerResults.textContent = entity === "matches"
+      ? "Nenhuma partida importada foi encontrada para a equipe e o período selecionados."
+      : entity === "metrics"
+        ? "Nenhuma métrica importada foi encontrada para a referência selecionada."
+        : "Nenhum registro foi encontrado com os filtros aplicados.";
     return;
   }
 
@@ -1505,22 +2415,35 @@ function renderManagementResults(entity = state.management.entity) {
   const config = ENTITY_CONFIG[entity];
   const viewRefs = getManagementViewRefs(entity);
   const filteredItems = getFilteredManagementItems(entity);
+  const displayItems = entity === "players"
+    ? groupPlayersByIdentity(filteredItems)
+    : filteredItems;
 
-  viewRefs.count.textContent = `${filteredItems.length} itens`;
+  viewRefs.count.textContent = entity === "players" && displayItems.length !== filteredItems.length
+    ? `${displayItems.length} ${displayItems.length === 1 ? "pessoa" : "pessoas"} · ${filteredItems.length} vínculos`
+    : `${displayItems.length} ${displayItems.length === 1 ? "item" : "itens"}`;
 
-  if (!filteredItems.length) {
+  if (entity === "metrics") {
+    renderManagementSummary(entity, filteredItems);
+    renderMetricsInsights(filteredItems);
+    renderMetricsActiveFilters();
+  }
+
+  if (!displayItems.length) {
     viewRefs.results.className = "table-host empty-state";
-    viewRefs.results.textContent = `No records found in ${config.label.toLowerCase()}.`;
+    viewRefs.results.textContent = entity === "metrics"
+      ? "Nenhuma métrica encontrada para os filtros aplicados."
+      : `No records found in ${config.label.toLowerCase()}.`;
     return;
   }
 
   viewRefs.results.className = "table-host";
-  viewRefs.results.innerHTML = renderEntityTable(entity, filteredItems, true);
+  viewRefs.results.innerHTML = renderEntityTable(entity, displayItems, true);
 }
 
-function renderManagementSummary(entity) {
+function renderManagementSummary(entity, items = state.management.items) {
   const viewRefs = getManagementViewRefs(entity);
-  const cards = getManagementSummaryCards(entity);
+  const cards = getManagementSummaryCards(entity, items);
   viewRefs.summary.innerHTML = cards.map((card) => renderSummaryCard(card)).join("");
 }
 
@@ -1612,7 +2535,12 @@ function renderTeamsTable(items, showActions) {
               return `
                 <tr>
                   <td>
-                    <div class="team-cell">
+                    <button
+                      type="button"
+                      class="team-profile-link"
+                      data-team-detail-id="${escapeHtml(String(item.id))}"
+                      aria-label="${escapeHtml(`Abrir pagina do ${item.name ?? "time"}`)}"
+                    >
                       <div class="team-avatar">
                         <span class="team-avatar__fallback">${escapeHtml(fallbackInitials)}</span>
                         ${item.crestUrl ? `
@@ -1630,7 +2558,7 @@ function renderTeamsTable(items, showActions) {
                         <span class="entity-title">${escapeHtml(item.name ?? "-")}</span>
                         <span class="entity-subtitle">${escapeHtml(`Country: ${item.country ?? "-"} | Coach: ${item.coachName ?? "-"}`)}</span>
                       </div>
-                    </div>
+                    </button>
                   </td>
                   <td>${renderTablePill(status.label, status.tone)}</td>
                   <td class="align-right mono-cell">${escapeHtml(String(playerCount))}</td>
@@ -1665,6 +2593,16 @@ function renderPlayersTable(items, showActions) {
           <tbody>
             ${items.map((item) => {
               const status = getPlayerStatusMeta(item);
+              const affiliations = item.affiliations ?? [item];
+              const positions = [...new Set(affiliations.map((entry) => entry.position).filter(Boolean))];
+              const nationality = affiliations.map((entry) => entry.nationality).find(Boolean);
+              const heightCm = affiliations.map((entry) => entry.heightCm).find(Boolean);
+              const preferredFoot = affiliations.map((entry) => entry.preferredFoot).find(Boolean);
+              const profileDetails = [
+                nationality,
+                heightCm ? `${heightCm} cm` : null,
+                preferredFoot ? `Pe ${preferredFoot}` : null
+              ].filter(Boolean);
               return `
                 <tr>
                   <td>
@@ -1672,20 +2610,61 @@ function renderPlayersTable(items, showActions) {
                       <div class="player-avatar">
                         <span class="material-symbols-outlined" style="font-size:16px;">person</span>
                       </div>
-                      <span class="entity-title">${escapeHtml(item.fullName ?? "-")}</span>
+                      <span>
+                        <span class="entity-title">${escapeHtml(item.fullName ?? "-")}</span>
+                        ${affiliations.length > 1
+                          ? `<span class="entity-subtitle">${escapeHtml(`${affiliations.length} vínculos encontrados`)}</span>`
+                          : ""}
+                        ${profileDetails.length
+                          ? `<span class="entity-subtitle">${escapeHtml(profileDetails.join(" | "))}</span>`
+                          : ""}
+                      </span>
                     </div>
                   </td>
-                  <td><span class="entity-subtitle" style="margin-top:0;">${escapeHtml(item.teamName ?? (resolveTeamName(item.teamId) || "Sem equipe"))}</span></td>
-                  <td>${renderTablePill(item.position ?? "-", "default")}</td>
+                  <td>
+                    <div class="player-affiliations">
+                      ${affiliations.map((entry) => `
+                        <span class="player-affiliation">
+                          ${escapeHtml(entry.teamName ?? (resolveTeamName(entry.teamId) || "Sem equipe"))}
+                        </span>
+                      `).join("")}
+                    </div>
+                  </td>
+                  <td>${positions.map((position) => renderTablePill(position, "default")).join(" ") || renderTablePill("-", "default")}</td>
                   <td class="align-right mono-cell">${escapeHtml(String(calculateAge(item.birthDate) ?? "-"))}</td>
                   <td>${renderTablePill(status.label, status.tone)}</td>
-                  ${showActions ? `<td class="align-right">${renderTableActions(item)}</td>` : ""}
+                  ${showActions ? `<td class="align-right">${renderPlayerAffiliationActions(affiliations)}</td>` : ""}
                 </tr>
               `;
             }).join("")}
           </tbody>
         </table>
       </div>
+    </div>
+  `;
+}
+
+function renderPlayerAffiliationActions(affiliations) {
+  if (affiliations.length === 1) {
+    return renderTableActions(affiliations[0]);
+  }
+
+  return `
+    <div class="table-actions player-affiliation-actions">
+      ${affiliations.map((item) => {
+        const teamName = item.teamName ?? resolveTeamName(item.teamId) ?? "Equipe";
+        return `
+          <span class="player-affiliation-action">
+            <span class="player-affiliation-action__team" title="${escapeHtml(teamName)}">${escapeHtml(teamName)}</span>
+            <button type="button" class="table-action-button" title="${escapeHtml(`Editar vínculo com ${teamName}`)}" data-edit-id="${escapeHtml(String(item.id))}">
+              <span class="material-symbols-outlined">edit</span>
+            </button>
+            <button type="button" class="table-action-button danger" title="${escapeHtml(`Arquivar vínculo com ${teamName}`)}" data-archive-id="${escapeHtml(String(item.id))}">
+              <span class="material-symbols-outlined">archive</span>
+            </button>
+          </span>
+        `;
+      }).join("")}
     </div>
   `;
 }
@@ -1711,8 +2690,8 @@ function renderMatchesTable(items, showActions) {
               return `
                 <tr>
                   <td class="mono-cell">${escapeHtml(formatDateTime(item.matchDateUtc))}</td>
-                  <td><span class="entity-title">${escapeHtml(item.homeTeamName ?? (resolveTeamName(item.homeTeamId) || "-"))}</span></td>
-                  <td><span class="entity-title">${escapeHtml(item.awayTeamName ?? (resolveTeamName(item.awayTeamId) || "-"))}</span></td>
+                  <td>${renderTeamNameLink(item.homeTeamId, item.homeTeamName ?? resolveTeamName(item.homeTeamId))}</td>
+                  <td>${renderTeamNameLink(item.awayTeamId, item.awayTeamName ?? resolveTeamName(item.awayTeamId))}</td>
                   <td class="align-right mono-cell">${escapeHtml(getMatchScore(item))}</td>
                   <td>${renderTablePill(status.label, status.tone)}</td>
                   ${showActions ? `<td class="align-right">${renderTableActions(item)}</td>` : ""}
@@ -1727,7 +2706,10 @@ function renderMatchesTable(items, showActions) {
 }
 
 function renderMetricsTable(items, showActions) {
-  const rankedItems = [...items].sort((left, right) => Number(right.value ?? 0) - Number(left.value ?? 0));
+  const orderedItems = [...items].sort((left, right) => {
+    const dateDifference = toTimestamp(right.recordedAtUtc) - toTimestamp(left.recordedAtUtc);
+    return dateDifference || String(left.name ?? "").localeCompare(String(right.name ?? ""), "pt-BR");
+  });
 
   return `
     <div class="management-table-shell">
@@ -1735,26 +2717,22 @@ function renderMetricsTable(items, showActions) {
         <table class="management-table">
           <thead>
             <tr>
-              <th class="align-center">Rk</th>
-              <th>Metric</th>
-              <th>Reference</th>
-              <th>Scope</th>
-              <th class="align-right">Value</th>
-              <th class="mono-cell">Recorded</th>
-              ${showActions ? "<th class=\"align-right\">Actions</th>" : ""}
+              <th>Métrica</th>
+              <th>Referência</th>
+              <th>Escopo</th>
+              <th class="align-right">Valor</th>
+              <th class="mono-cell">Registrado</th>
+              ${showActions ? "<th class=\"align-right\">Ações</th>" : ""}
             </tr>
           </thead>
           <tbody>
-            ${rankedItems.map((item, index) => `
+            ${orderedItems.map((item) => `
               <tr>
-                <td class="align-center">
-                  <span class="metric-rank">${escapeHtml(String(index + 1))}</span>
-                </td>
                 <td>
                   <div class="metric-cell">
                     <div>
                       <span class="entity-title">${escapeHtml(item.name ?? "-")}</span>
-                      <span class="entity-subtitle">${escapeHtml(`Top performer metric ${index + 1}`)}</span>
+                      <span class="entity-subtitle">${escapeHtml(item.unit ? `Unidade: ${item.unit}` : "Sem unidade")}</span>
                     </div>
                   </div>
                 </td>
@@ -1785,6 +2763,24 @@ function renderTableActions(item) {
   `;
 }
 
+function renderTeamNameLink(teamId, fallbackName) {
+  const teamName = fallbackName || resolveTeamName(teamId) || "-";
+  if (!teamId) {
+    return `<span class="entity-title">${escapeHtml(teamName)}</span>`;
+  }
+
+  return `
+    <button
+      type="button"
+      class="team-name-link"
+      data-team-detail-id="${escapeHtml(String(teamId))}"
+      aria-label="${escapeHtml(`Abrir pagina do ${teamName}`)}"
+    >
+      ${escapeHtml(teamName)}
+    </button>
+  `;
+}
+
 function getInitials(value) {
   return String(value ?? "")
     .trim()
@@ -1805,9 +2801,240 @@ function getTeamMatches(teamId) {
   );
 }
 
+function getTeamUpcomingMatches(teamId) {
+  return getTeamMatches(teamId)
+    .filter((match) => !hasMatchScore(match) && toTimestamp(match.matchDateUtc) >= Date.now())
+    .sort((left, right) => toTimestamp(left.matchDateUtc) - toTimestamp(right.matchDateUtc));
+}
+
+function getTeamMatchOutcome(match, teamId) {
+  if (!hasMatchScore(match)) {
+    return { label: "Agendado", tone: "scheduled" };
+  }
+
+  const isHome = String(match.homeTeamId) === String(teamId);
+  const teamScore = Number(isHome ? match.homeScore : match.awayScore);
+  const opponentScore = Number(isHome ? match.awayScore : match.homeScore);
+
+  if (teamScore > opponentScore) {
+    return { label: "Vitoria", tone: "win" };
+  }
+
+  if (teamScore < opponentScore) {
+    return { label: "Derrota", tone: "loss" };
+  }
+
+  return { label: "Empate", tone: "draw" };
+}
+
+function renderTeamDetail() {
+  if (!refs.teamDetailContent) {
+    return;
+  }
+
+  const teamId = state.teamDetail.teamId;
+  const team = state.lookups.teams.find((item) => String(item.id) === String(teamId));
+
+  if (!team) {
+    refs.screenTitle.textContent = "Equipe";
+    refs.screenDescription.textContent = "Perfil, elenco e calendario da equipe.";
+    refs.teamDetailContent.className = "team-detail-empty";
+    refs.teamDetailContent.innerHTML = state.lookups.teams.length
+      ? `
+        <span class="material-symbols-outlined">search_off</span>
+        <strong>Equipe nao encontrada</strong>
+        <p>O registro pode ter sido removido ou ainda nao foi carregado.</p>
+        <button type="button" class="secondary-button" data-team-detail-back>Voltar para equipes</button>
+      `
+      : `
+        <span class="material-symbols-outlined">progress_activity</span>
+        <strong>Carregando equipe...</strong>
+        <p>Estamos preparando os dados ja salvos na plataforma.</p>
+      `;
+    return;
+  }
+
+  const completedMatches = getTeamCompletedMatches(team.id);
+  const upcomingMatches = getTeamUpcomingMatches(team.id);
+  const wins = completedMatches.filter((match) => getTeamMatchOutcome(match, team.id).tone === "win").length;
+  const nextMatch = upcomingMatches[0];
+  const teamStatus = getTeamStatusMeta(team);
+  const crestFallback = getInitials(team.shortCode || team.name || "SD");
+
+  refs.screenTitle.textContent = team.name || "Equipe";
+  refs.screenDescription.textContent = "Perfil, elenco e calendario da equipe.";
+  refs.teamDetailContent.className = "team-detail-page";
+  refs.teamDetailContent.innerHTML = `
+    <button type="button" class="team-detail-back" data-team-detail-back>
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      Voltar
+    </button>
+
+    <article class="team-detail-hero">
+      <div class="team-detail-identity">
+        <div class="team-detail-crest">
+          <span class="team-detail-crest__fallback">${escapeHtml(crestFallback)}</span>
+          ${team.crestUrl ? `
+            <img
+              src="${escapeHtml(team.crestUrl)}"
+              alt="${escapeHtml(`Escudo do ${team.name ?? "time"}`)}"
+              referrerpolicy="no-referrer"
+              onerror="this.remove()"
+            >
+          ` : ""}
+        </div>
+        <div class="team-detail-copy">
+          <span class="team-detail-eyebrow">Pagina da equipe</span>
+          <h2>${escapeHtml(team.name ?? "-")}</h2>
+          <div class="team-detail-meta">
+            ${team.shortCode ? `<span>${escapeHtml(team.shortCode)}</span>` : ""}
+            ${team.country ? `<span>${escapeHtml(team.country)}</span>` : ""}
+            <span>${escapeHtml(team.coachName ? `Treinador: ${team.coachName}` : "Treinador nao informado")}</span>
+          </div>
+        </div>
+      </div>
+      <div class="team-detail-status">
+        ${renderTablePill(teamStatus.label, teamStatus.tone)}
+      </div>
+    </article>
+
+    <section class="team-detail-stats" aria-label="Resumo da equipe">
+      ${renderTeamDetailStat("Elenco", getTeamPlayerCount(team.id), "jogadores cadastrados", "groups")}
+      ${renderTeamDetailStat("Jogos feitos", completedMatches.length, "partidas com placar", "sports_soccer")}
+      ${renderTeamDetailStat("Aproveitamento", `${getTeamWinRate(team.id)}%`, `${wins} vitorias`, "monitoring")}
+      ${renderTeamDetailStat(
+        "Proximo jogo",
+        nextMatch ? formatCompactDate(nextMatch.matchDateUtc) : "Sem agenda",
+        nextMatch ? getTeamOpponentName(nextMatch, team.id) : "nenhuma partida futura",
+        "event"
+      )}
+    </section>
+
+    <div class="team-detail-grid">
+      ${renderTeamMatchSection(
+        "Ultimos jogos",
+        "Resultados mais recentes da equipe",
+        completedMatches.slice(0, 6),
+        team.id,
+        "Nenhum jogo finalizado foi importado para esta equipe."
+      )}
+      ${renderTeamMatchSection(
+        "Proximos jogos",
+        "Calendario futuro ja salvo na plataforma",
+        upcomingMatches.slice(0, 6),
+        team.id,
+        "Nenhum proximo jogo foi importado para esta equipe."
+      )}
+    </div>
+  `;
+}
+
+function renderTeamDetailStat(label, value, helper, icon) {
+  return `
+    <article class="team-detail-stat">
+      <span class="material-symbols-outlined" aria-hidden="true">${icon}</span>
+      <div>
+        <span>${escapeHtml(label)}</span>
+        <strong>${escapeHtml(String(value))}</strong>
+        <small>${escapeHtml(helper)}</small>
+      </div>
+    </article>
+  `;
+}
+
+function renderTeamMatchSection(title, subtitle, matches, teamId, emptyMessage) {
+  return `
+    <section class="team-detail-panel">
+      <header class="team-detail-panel-header">
+        <div>
+          <span class="team-detail-eyebrow">Calendario</span>
+          <h3>${escapeHtml(title)}</h3>
+          <p>${escapeHtml(subtitle)}</p>
+        </div>
+        <span class="team-detail-count">${matches.length}</span>
+      </header>
+      ${matches.length
+        ? `<div class="team-match-list">${matches.map((match) => renderTeamDetailMatch(match, teamId)).join("")}</div>`
+        : `
+          <div class="team-match-empty">
+            <span class="material-symbols-outlined" aria-hidden="true">event_busy</span>
+            <p>${escapeHtml(emptyMessage)}</p>
+          </div>
+        `}
+    </section>
+  `;
+}
+
+function renderTeamDetailMatch(match, teamId) {
+  const homeTeam = state.lookups.teams.find((team) => String(team.id) === String(match.homeTeamId));
+  const awayTeam = state.lookups.teams.find((team) => String(team.id) === String(match.awayTeamId));
+  const outcome = getTeamMatchOutcome(match, teamId);
+
+  return `
+    <article class="team-match-card">
+      <div class="team-match-meta">
+        <span>${escapeHtml(formatDateTime(match.matchDateUtc))}</span>
+        <span>${escapeHtml(match.competition || "Competicao nao informada")}</span>
+        ${match.venue ? `<span>${escapeHtml(match.venue)}</span>` : ""}
+      </div>
+      <div class="team-match-opponents">
+        ${renderTeamMatchSide(homeTeam, match.homeTeamId, match.homeTeamName, "Casa")}
+        <div class="team-match-score">
+          <strong>${escapeHtml(hasMatchScore(match) ? getMatchScore(match) : "x")}</strong>
+          <span class="team-match-result team-match-result--${outcome.tone}">${escapeHtml(outcome.label)}</span>
+        </div>
+        ${renderTeamMatchSide(awayTeam, match.awayTeamId, match.awayTeamName, "Fora")}
+      </div>
+    </article>
+  `;
+}
+
+function renderTeamMatchSide(team, teamId, fallbackName, sideLabel) {
+  const teamName = team?.name || fallbackName || resolveTeamName(teamId) || "-";
+  const fallback = getInitials(team?.shortCode || teamName);
+
+  return `
+    <button type="button" class="team-match-side" data-team-detail-id="${escapeHtml(String(teamId ?? ""))}">
+      <span class="team-match-side__label">${escapeHtml(sideLabel)}</span>
+      <span class="team-match-mini-crest">
+        <span>${escapeHtml(fallback)}</span>
+        ${team?.crestUrl ? `
+          <img
+            src="${escapeHtml(team.crestUrl)}"
+            alt=""
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror="this.remove()"
+          >
+        ` : ""}
+      </span>
+      <strong>${escapeHtml(teamName)}</strong>
+    </button>
+  `;
+}
+
+function getTeamOpponentName(match, teamId) {
+  const isHome = String(match.homeTeamId) === String(teamId);
+  const opponentId = isHome ? match.awayTeamId : match.homeTeamId;
+  const fallbackName = isHome ? match.awayTeamName : match.homeTeamName;
+  return fallbackName || resolveTeamName(opponentId) || "Adversario a definir";
+}
+
+function formatCompactDate(value) {
+  const timestamp = toTimestamp(value);
+  if (!Number.isFinite(timestamp)) {
+    return "-";
+  }
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short"
+  }).format(new Date(timestamp));
+}
+
 function getTeamCompletedMatches(teamId) {
   return getTeamMatches(teamId)
-    .filter((match) => toTimestamp(match.matchDateUtc) <= Date.now())
+    .filter((match) => hasMatchScore(match) && toTimestamp(match.matchDateUtc) <= Date.now())
     .sort((left, right) => toTimestamp(right.matchDateUtc) - toTimestamp(left.matchDateUtc));
 }
 
@@ -2123,23 +3350,388 @@ function populateManagementFilterOptions() {
     "Todas as equipes"
   );
 
-  populateSelect(
-    refs.metricsPlayerFilter,
-    state.lookups.players.map((player) => ({
-      value: player.id,
-      label: `${player.fullName} - ${player.teamName ?? (resolveTeamName(player.teamId) || "Sem equipe")}`
-    })),
-    "Todos os jogadores"
-  );
+  populateMetricsPlayerFilterOptions();
+  populateMetricsMatchFilterOptions();
 
   populateSelect(
+    refs.metricsNameFilter,
+    [...new Set(state.lookups.metrics
+      .map((metric) => String(metric.name ?? "").trim())
+      .filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right, "pt-BR"))
+      .map((name) => ({ value: name, label: name })),
+    "Todos os tipos"
+  );
+
+  syncMetricFilterVisibility();
+}
+
+function populateMetricsPlayerFilterOptions() {
+  const teamId = refs.metricsTeamFilter?.value ?? "";
+  const players = teamId
+    ? state.lookups.players.filter((player) => String(player.teamId) === teamId)
+    : state.lookups.players;
+  const playerGroups = teamId
+    ? players.map((player) => ({
+        ...player,
+        identityKey: buildPlayerIdentityKey(player),
+        affiliations: [player]
+      }))
+    : groupPlayersByIdentity(players);
+
+  populateSelect(
+    refs.metricsPlayerFilter,
+    playerGroups.map((player) => ({
+      value: player.affiliations.length > 1 ? `person:${player.identityKey}` : player.id,
+      label: `${player.fullName} - ${player.affiliations
+        .map((entry) => entry.teamName ?? (resolveTeamName(entry.teamId) || "Sem equipe"))
+        .join(" / ")}`
+    })),
+    teamId ? "Todos os jogadores da equipe" : "Todos os jogadores"
+  );
+}
+
+function populateMetricsMatchFilterOptions() {
+  if (!refs.metricsMatchFilter) {
+    return;
+  }
+
+  const currentValue = refs.metricsMatchFilter.value;
+  const teamIds = new Set();
+  if (refs.metricsTeamFilter?.value) {
+    teamIds.add(refs.metricsTeamFilter.value);
+  } else {
+    resolveMetricPlayerFilterIds(refs.metricsPlayerFilter?.value ?? "")
+      .forEach((playerId) => {
+        const player = state.lookups.players.find((item) => String(item.id) === playerId);
+        if (player?.teamId) {
+          teamIds.add(String(player.teamId));
+        }
+      });
+  }
+
+  const matches = teamIds.size === 0
+    ? state.lookups.matches
+    : state.lookups.matches.filter((match) =>
+        teamIds.has(String(match.homeTeamId)) ||
+        teamIds.has(String(match.awayTeamId)));
+  populateSelect(
     refs.metricsMatchFilter,
-    state.lookups.matches.map((match) => ({
+    matches.map((match) => ({
       value: match.id,
       label: `${match.homeTeamName ?? "-"} x ${match.awayTeamName ?? "-"}`
     })),
-    "Todas as partidas"
+    teamIds.size > 0 ? "Todas as partidas da equipe" : "Todas as partidas"
   );
+
+  if (matches.some((match) => String(match.id) === currentValue)) {
+    refs.metricsMatchFilter.value = currentValue;
+    syncEnhancedSelect(refs.metricsMatchFilter);
+  }
+}
+
+function syncMetricFilterVisibility() {
+  if (!refs.metricsScopeFilter) {
+    return;
+  }
+
+  const scope = refs.metricsScopeFilter.value;
+  const teamField = document.getElementById("metrics-team-filter-field");
+  const playerField = document.getElementById("metrics-player-filter-field");
+  const matchField = document.getElementById("metrics-match-filter-field");
+  const showTeam = !scope || scope === "1" || scope === "2";
+  const showPlayer = !scope || scope === "1";
+  const showMatch = true;
+
+  teamField?.classList.toggle("is-hidden", !showTeam);
+  playerField?.classList.toggle("is-hidden", !showPlayer);
+  matchField?.classList.toggle("is-hidden", !showMatch);
+
+  if (!showTeam && refs.metricsTeamFilter.value) {
+    refs.metricsTeamFilter.value = "";
+    syncEnhancedSelect(refs.metricsTeamFilter);
+  }
+
+  if (!showPlayer && refs.metricsPlayerFilter.value) {
+    refs.metricsPlayerFilter.value = "";
+    syncEnhancedSelect(refs.metricsPlayerFilter);
+  }
+
+  if (!showMatch && refs.metricsMatchFilter.value) {
+    refs.metricsMatchFilter.value = "";
+    syncEnhancedSelect(refs.metricsMatchFilter);
+  }
+
+  if (showPlayer) {
+    populateMetricsPlayerFilterOptions();
+  }
+  populateMetricsMatchFilterOptions();
+}
+
+function clearMetricsFilters() {
+  [
+    refs.metricsScopeFilter,
+    refs.metricsTeamFilter,
+    refs.metricsPlayerFilter,
+    refs.metricsMatchFilter,
+    refs.metricsNameFilter
+  ].forEach((select) => {
+    if (!select) {
+      return;
+    }
+
+    select.value = "";
+    syncEnhancedSelect(select);
+  });
+
+  populateMetricsPlayerFilterOptions();
+  populateMetricsMatchFilterOptions();
+  syncMetricFilterVisibility();
+  renderManagementResults("metrics");
+}
+
+function renderMetricsActiveFilters() {
+  if (!refs.metricsActiveFilters) {
+    return;
+  }
+
+  const filters = [
+    getSelectedFilterLabel(refs.metricsScopeFilter, "Escopo"),
+    getSelectedFilterLabel(refs.metricsTeamFilter, "Equipe"),
+    getSelectedFilterLabel(refs.metricsPlayerFilter, "Jogador"),
+    getSelectedFilterLabel(refs.metricsMatchFilter, "Partida"),
+    getSelectedFilterLabel(refs.metricsNameFilter, "Métrica")
+  ].filter(Boolean);
+
+  refs.metricsActiveFilters.innerHTML = filters.length
+    ? `
+      <span class="metrics-active-filters__label">Filtros ativos</span>
+      ${filters.map((filter) => `
+        <span class="metrics-filter-chip">
+          <strong>${escapeHtml(filter.label)}:</strong>
+          ${escapeHtml(filter.value)}
+        </span>
+      `).join("")}
+    `
+    : '<span class="metrics-active-filters__empty">Visão geral de todas as métricas disponíveis.</span>';
+}
+
+function getSelectedFilterLabel(select, label) {
+  if (!select?.value) {
+    return null;
+  }
+
+  return {
+    label,
+    value: select.selectedOptions?.[0]?.textContent?.trim() || select.value
+  };
+}
+
+function renderMetricsInsights(items) {
+  if (!refs.metricsInsights) {
+    return;
+  }
+
+  const selectedMetricName = refs.metricsNameFilter?.value ?? "";
+  const groupedTypes = [...state.management.items.reduce((groups, metric) => {
+    const name = String(metric.name ?? "").trim();
+    if (!name) {
+      return groups;
+    }
+
+    const current = groups.get(name) ?? {
+      name,
+      count: 0,
+      scope: metric.scope,
+      units: new Set()
+    };
+    current.count += 1;
+    if (metric.unit) {
+      current.units.add(metric.unit);
+    }
+    groups.set(name, current);
+    return groups;
+  }, new Map()).values()]
+    .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+
+  if (!selectedMetricName) {
+    refs.metricsInsights.innerHTML = `
+      <div class="metrics-insights__header">
+        <div>
+          <span class="metrics-insights__eyebrow">Cobertura disponível</span>
+          <h3>Escolha uma métrica para comparar</h3>
+          <p>Os valores só são comparados quando possuem o mesmo tipo e unidade.</p>
+        </div>
+        <span class="metrics-insights__status">${escapeHtml(String(groupedTypes.length))} tipos</span>
+      </div>
+      <div class="metric-type-grid">
+        ${groupedTypes.map((metric) => `
+          <button
+            type="button"
+            class="metric-type-card"
+            data-metric-type="${escapeHtml(metric.name)}"
+            aria-label="${escapeHtml(`Analisar ${metric.name}`)}">
+            <span class="metric-type-card__icon material-symbols-outlined">${escapeHtml(getMetricIcon(metric.name))}</span>
+            <span class="metric-type-card__body">
+              <strong>${escapeHtml(metric.name)}</strong>
+              <small>${escapeHtml(`${metric.count} registros · ${toMetricScopeLabel(metric.scope)}`)}</small>
+            </span>
+            <span class="metric-type-card__unit">${escapeHtml([...metric.units].join(", ") || "sem unidade")}</span>
+          </button>
+        `).join("") || renderMetricInsightEmpty("Nenhum tipo de métrica foi carregado.")}
+      </div>
+      <p class="metrics-insights__notice">
+        A importação atual mantém o valor mais recente por métrica e referência. Por isso esta tela compara o estado atual, não uma série histórica.
+      </p>
+    `;
+    return;
+  }
+
+  if (!items.length) {
+    refs.metricsInsights.innerHTML = `
+      ${renderMetricInsightHeader(selectedMetricName, 0, "Nenhum resultado")}
+      ${renderMetricInsightEmpty("Não há registros para esta combinação de filtros. Limpe parte dos filtros ou escolha outra métrica.")}
+    `;
+    return;
+  }
+
+  const units = [...new Set(items.map((item) => String(item.unit ?? "").trim()).filter(Boolean))];
+  const numericItems = items.filter((item) => Number.isFinite(Number(item.value)));
+  const comparable = units.length <= 1 && numericItems.length === items.length;
+  const ascending = isLowerMetricBetter(selectedMetricName);
+  const orderedItems = comparable
+    ? [...numericItems].sort((left, right) =>
+        ascending
+          ? Number(left.value) - Number(right.value)
+          : Number(right.value) - Number(left.value))
+    : [];
+  const values = numericItems.map((item) => Number(item.value));
+  const minimum = values.length ? Math.min(...values) : 0;
+  const maximum = values.length ? Math.max(...values) : 0;
+  const average = values.length
+    ? values.reduce((total, value) => total + value, 0) / values.length
+    : 0;
+  const unit = units[0] ?? "";
+  const hasTeamContextRisk = items.length > 1 &&
+    items.some((item) => Number(item.scope) === 2) &&
+    !refs.metricsTeamFilter.value;
+
+  refs.metricsInsights.innerHTML = `
+    ${renderMetricInsightHeader(
+      selectedMetricName,
+      items.length,
+      comparable ? (ascending ? "Menor valor é melhor" : "Maior valor é melhor") : "Unidades incompatíveis")}
+    ${comparable ? `
+      <div class="metric-stat-grid">
+        ${renderMetricStat("Mínimo", minimum, unit)}
+        ${renderMetricStat("Média", average, unit)}
+        ${renderMetricStat("Máximo", maximum, unit)}
+      </div>
+      <div class="metric-comparison-list">
+        ${orderedItems.slice(0, 8).map((item, index) =>
+          renderMetricComparisonRow(item, index, orderedItems, ascending)).join("")}
+      </div>
+      ${orderedItems.length > 8
+        ? `<p class="metrics-insights__notice">Mostrando 8 de ${escapeHtml(String(orderedItems.length))} referências. A tabela abaixo contém todos os registros.</p>`
+        : ""}
+      ${hasTeamContextRisk
+        ? `
+          <p class="metrics-insights__warning">
+            Contexto parcial: as métricas atuais não armazenam competição nem temporada. Esta comparação pode reunir equipes de campeonatos diferentes.
+          </p>
+        `
+        : ""}
+    ` : renderMetricInsightEmpty(
+      `Esta seleção mistura unidades (${units.join(", ") || "não informadas"}) e não pode ser comparada com segurança.`)}
+  `;
+}
+
+function renderMetricInsightHeader(name, count, status) {
+  return `
+    <div class="metrics-insights__header">
+      <div>
+        <span class="metrics-insights__eyebrow">Análise contextual</span>
+        <h3>${escapeHtml(name)}</h3>
+        <p>${escapeHtml(`${count} ${count === 1 ? "registro encontrado" : "registros encontrados"}`)}</p>
+      </div>
+      <span class="metrics-insights__status">${escapeHtml(status)}</span>
+    </div>
+  `;
+}
+
+function renderMetricInsightEmpty(message) {
+  return `
+    <div class="metrics-insights__empty">
+      <span class="material-symbols-outlined">query_stats</span>
+      <p>${escapeHtml(message)}</p>
+    </div>
+  `;
+}
+
+function renderMetricStat(label, value, unit) {
+  return `
+    <div class="metric-stat">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(formatMetricNumber(value))}</strong>
+      <small>${escapeHtml(unit || "sem unidade")}</small>
+    </div>
+  `;
+}
+
+function renderMetricComparisonRow(item, index, orderedItems, ascending) {
+  const values = orderedItems.map((entry) => Number(entry.value));
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const range = maximum - minimum;
+  const normalized = range === 0
+    ? 1
+    : ascending
+      ? (maximum - Number(item.value)) / range
+      : (Number(item.value) - minimum) / range;
+  const width = Math.max(8, Math.round(normalized * 100));
+
+  return `
+    <div class="metric-comparison-row">
+      <span class="metric-comparison-row__rank">${escapeHtml(String(index + 1))}</span>
+      <div class="metric-comparison-row__content">
+        <div class="metric-comparison-row__label">
+          <strong>${escapeHtml(resolveMetricReference(item))}</strong>
+          <span>${escapeHtml(formatMetricValue(item))}</span>
+        </div>
+        <div class="metric-comparison-row__track" aria-hidden="true">
+          <span style="width:${width}%"></span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function formatMetricNumber(value) {
+  return new Intl.NumberFormat("pt-BR", {
+    maximumFractionDigits: 2
+  }).format(Number(value));
+}
+
+function isLowerMetricBetter(name) {
+  return ["tableposition", "position", "rank", "ranking"]
+    .includes(String(name ?? "").replace(/\s+/g, "").toLowerCase());
+}
+
+function getMetricIcon(name) {
+  const normalizedName = String(name ?? "").toLowerCase();
+  if (normalizedName.includes("goal")) {
+    return "sports_soccer";
+  }
+  if (normalizedName.includes("possession")) {
+    return "donut_large";
+  }
+  if (normalizedName.includes("position") || normalizedName.includes("rank")) {
+    return "leaderboard";
+  }
+  if (normalizedName.includes("point")) {
+    return "stars";
+  }
+  return "analytics";
 }
 
 function populateSelect(select, options, placeholderLabel) {
@@ -2168,7 +3760,7 @@ function closeManagementModal() {
   refs.managementModal.classList.add("is-hidden");
 }
 
-function getManagementSummaryCards(entity) {
+function getManagementSummaryCards(entity, items = state.management.items) {
   if (entity === "teams") {
     return [
       { label: "Total Teams", value: state.management.items.length, helper: "registry", className: "text-secondary" },
@@ -2204,18 +3796,78 @@ function getManagementSummaryCards(entity) {
   }
 
   if (entity === "metrics") {
-    const playerScoped = state.management.items.filter((item) => Number(item.scope) === 1).length;
-    const teamScoped = state.management.items.filter((item) => Number(item.scope) === 2).length;
-    const matchScoped = state.management.items.filter((item) => Number(item.scope) === 3).length;
+    const metricTypes = new Set(items.map((item) => String(item.name ?? "").trim()).filter(Boolean));
+    const references = new Set(items.map((item) => item.playerId ?? item.teamId ?? item.matchId).filter(Boolean));
+    const latestTimestamp = items.reduce(
+      (latest, item) => Math.max(latest, toTimestamp(item.recordedAtUtc)),
+      0);
+    const latestLabel = latestTimestamp
+      ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" })
+          .format(new Date(latestTimestamp))
+      : "-";
     return [
-      { label: "Metrics", value: state.management.items.length, helper: "registry", className: "text-secondary" },
-      { label: "Player Scope", value: playerScoped, helper: "scope 1", className: "text-on-surface-variant" },
-      { label: "Team Scope", value: teamScoped, helper: "scope 2", className: "text-secondary" },
-      { label: "Match Scope", value: matchScoped, helper: "scope 3", className: "text-on-surface-variant" }
+      { label: "Registros", value: items.length, helper: "filtrados", className: "text-secondary" },
+      { label: "Tipos", value: metricTypes.size, helper: "métricas", className: "text-on-surface-variant" },
+      { label: "Referências", value: references.size, helper: "entidades", className: "text-secondary" },
+      { label: "Atualização", value: latestLabel, helper: "mais recente", className: "text-on-surface-variant" }
     ];
   }
 
   return [];
+}
+
+function groupPlayersByIdentity(players) {
+  const groups = new Map();
+
+  players.forEach((player) => {
+    const identityKey = buildPlayerIdentityKey(player);
+    const existing = groups.get(identityKey);
+
+    if (!existing) {
+      groups.set(identityKey, {
+        ...player,
+        identityKey,
+        affiliations: [player]
+      });
+      return;
+    }
+
+    if (!existing.affiliations.some((entry) => String(entry.id) === String(player.id))) {
+      existing.affiliations.push(player);
+      existing.affiliations.sort((left, right) =>
+        String(left.teamName ?? "").localeCompare(String(right.teamName ?? ""), "pt-BR"));
+    }
+  });
+
+  return Array.from(groups.values()).sort((left, right) =>
+    String(left.fullName ?? "").localeCompare(String(right.fullName ?? ""), "pt-BR"));
+}
+
+function buildPlayerIdentityKey(player) {
+  const normalizedName = String(player.fullName ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  const birthDate = String(player.birthDate ?? "").slice(0, 10);
+  return `${normalizedName}|${birthDate || player.id}`;
+}
+
+function resolveMetricPlayerFilterIds(filterValue) {
+  if (!filterValue) {
+    return new Set();
+  }
+
+  if (!filterValue.startsWith("person:")) {
+    return new Set([filterValue]);
+  }
+
+  const identityKey = filterValue.slice("person:".length);
+  return new Set(
+    state.lookups.players
+      .filter((player) => buildPlayerIdentityKey(player) === identityKey)
+      .map((player) => String(player.id)));
 }
 
 function getFilteredManagementItems(entity) {
@@ -2271,18 +3923,29 @@ function getFilteredManagementItems(entity) {
   }
 
   if (entity === "metrics") {
+    const scope = refs.metricsScopeFilter.value;
     const teamId = refs.metricsTeamFilter.value;
-    const playerId = refs.metricsPlayerFilter.value;
+    const playerFilter = refs.metricsPlayerFilter.value;
+    const playerIds = resolveMetricPlayerFilterIds(playerFilter);
+    const teamPlayerIds = teamId
+      ? new Set(
+          state.lookups.players
+            .filter((player) => String(player.teamId) === teamId)
+            .map((player) => String(player.id)))
+      : new Set();
     const matchId = refs.metricsMatchFilter.value;
-    const metricName = refs.metricsNameFilter.value.trim().toLowerCase();
+    const metricName = refs.metricsNameFilter.value.trim();
 
     return items.filter((item) => {
-      const matchesTeam = !teamId || String(item.teamId) === teamId;
-      const matchesPlayer = !playerId || String(item.playerId) === playerId;
+      const matchesScope = !scope || String(item.scope) === scope;
+      const matchesTeam = !teamId ||
+        String(item.teamId) === teamId ||
+        (item.playerId && teamPlayerIds.has(String(item.playerId)));
+      const matchesPlayer = playerIds.size === 0 || playerIds.has(String(item.playerId));
       const matchesMatch = !matchId || String(item.matchId) === matchId;
-      const matchesName = !metricName || String(item.name ?? "").toLowerCase().includes(metricName);
+      const matchesName = !metricName || String(item.name ?? "") === metricName;
       const matchesGlobal = !globalQuery || matchesEntityQuery("metrics", item, globalQuery);
-      return matchesTeam && matchesPlayer && matchesMatch && matchesName && matchesGlobal;
+      return matchesScope && matchesTeam && matchesPlayer && matchesMatch && matchesName && matchesGlobal;
     });
   }
 
@@ -2351,15 +4014,11 @@ function renderTablePill(label, tone = "default") {
 }
 
 function getMatchScore(match) {
-  const hasHome = match.homeScore !== null && match.homeScore !== undefined;
-  const hasAway = match.awayScore !== null && match.awayScore !== undefined;
-  return hasHome && hasAway ? `${match.homeScore} x ${match.awayScore}` : "-";
+  return hasMatchScore(match) ? `${match.homeScore} x ${match.awayScore}` : "-";
 }
 
 function getMatchStatusMeta(match) {
-  const hasHome = match.homeScore !== null && match.homeScore !== undefined;
-  const hasAway = match.awayScore !== null && match.awayScore !== undefined;
-  if (hasHome && hasAway) {
+  if (hasMatchScore(match)) {
     return { label: "Completed", tone: "success" };
   }
 
@@ -2371,17 +4030,30 @@ function getMatchStatusMeta(match) {
   return { label: "In Progress", tone: "default" };
 }
 
+function hasMatchScore(match) {
+  return match.homeScore !== null &&
+    match.homeScore !== undefined &&
+    match.awayScore !== null &&
+    match.awayScore !== undefined;
+}
+
 function resolveMetricReference(metric) {
+  const matchContext = metric.matchId
+    ? resolveMatchLabel(metric.matchId) || "Partida nao encontrada"
+    : "";
+
   if (metric.playerId) {
-    return resolvePlayerName(metric.playerId) || "Jogador nao encontrado";
+    const player = resolvePlayerName(metric.playerId) || "Jogador nao encontrado";
+    return matchContext ? `${player} - ${matchContext}` : player;
   }
 
   if (metric.teamId) {
-    return resolveTeamName(metric.teamId) || "Equipe nao encontrada";
+    const team = resolveTeamName(metric.teamId) || "Equipe nao encontrada";
+    return matchContext ? `${team} - ${matchContext}` : team;
   }
 
-  if (metric.matchId) {
-    return resolveMatchLabel(metric.matchId) || "Partida nao encontrada";
+  if (matchContext) {
+    return matchContext;
   }
 
   return "Sem referencia";
@@ -2454,7 +4126,11 @@ function getRecordDetails(entity, item) {
       { label: "Posicao", value: item.position },
       { label: "Camisa", value: item.shirtNumber },
       { label: "Equipe", value: item.teamName },
-      { label: "Nascimento", value: formatDate(item.birthDate) }
+      { label: "Nascimento", value: formatDate(item.birthDate) },
+      { label: "Nacionalidade", value: item.nationality || "-" },
+      { label: "Altura", value: item.heightCm ? `${item.heightCm} cm` : "-" },
+      { label: "Pe preferido", value: item.preferredFoot || "-" },
+      { label: "SofaScore ID", value: item.sofaScorePlayerId || "-" }
     ];
   }
 
@@ -2462,7 +4138,7 @@ function getRecordDetails(entity, item) {
     return [
       { label: "Competicao", value: item.competition },
       { label: "Data", value: formatDateTime(item.matchDateUtc) },
-      { label: "Placar", value: `${item.homeScore} x ${item.awayScore}` },
+      { label: "Placar", value: getMatchScore(item) },
       { label: "Local", value: item.venue }
     ];
   }
@@ -2549,6 +4225,1099 @@ function toMetricScopeLabel(scope) {
   return labels[scope] ?? String(scope);
 }
 
+function initializeTournamentSimulator(data) {
+  state.simulator.data = data;
+  state.simulator.winners = {};
+  state.simulator.defaultWinners = {};
+  state.simulator.thirdGroupOrder = [...WORLD_CUP_GROUPS];
+  state.simulator.standingZone = "all";
+  state.simulator.lastSelection = null;
+
+  if (data.competitionCode === "WC") {
+    state.simulator.activeStep = "groups";
+    state.simulator.groups = buildWorldCupGroups(data);
+    state.simulator.rounds = buildWorldCupRounds();
+    return;
+  }
+
+  state.simulator.groups = {};
+  state.simulator.activeStep = "standings";
+  const championsLeague = buildChampionsLeagueRounds(data);
+  state.simulator.rounds = championsLeague.rounds;
+  state.simulator.defaultWinners = championsLeague.defaultWinners;
+  state.simulator.winners = { ...championsLeague.defaultWinners };
+}
+
+function buildWorldCupGroups(data) {
+  const teamIndex = buildTournamentTeamIndex(data);
+  const groups = {};
+
+  WORLD_CUP_GROUPS.forEach((groupLetter) => {
+    const teams = new Map();
+    data.matches
+      .filter((match) =>
+        match.stage === "GROUP_STAGE" &&
+        String(match.group ?? "").toUpperCase() === `GROUP_${groupLetter}`)
+      .forEach((match) => {
+        [match.homeTeamId, match.awayTeamId].forEach((teamId) => {
+          const team = teamIndex.get(Number(teamId));
+          if (team) {
+            teams.set(team.key, team);
+          }
+        });
+      });
+
+    const orderedTeams = Array.from(teams.values())
+      .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+
+    while (orderedTeams.length < 4) {
+      const pendingNumber = orderedTeams.length + 1;
+      orderedTeams.push({
+        key: `pending-${groupLetter}-${pendingNumber}`,
+        id: null,
+        name: "Classificado pendente",
+        code: "TBD",
+        pending: true
+      });
+    }
+
+    groups[groupLetter] = orderedTeams.slice(0, 4);
+  });
+
+  return groups;
+}
+
+function buildTournamentTeamIndex(data) {
+  const teams = data.teams ?? [];
+  const providerCodeCounts = teams.reduce((counts, team) => {
+    const code = normalizeTournamentCode(team.tla);
+    if (code) {
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
+    return counts;
+  }, new Map());
+  const usedCodes = new Set(
+    Array.from(providerCodeCounts.entries())
+      .filter(([, count]) => count === 1)
+      .map(([code]) => code)
+  );
+
+  return new Map(teams.map((team) => [
+    Number(team.providerId),
+    {
+      key: `team-${team.providerId}`,
+      id: Number(team.providerId),
+      name: team.shortName || team.name,
+      fullName: team.name,
+      code: resolveTournamentDisplayCode(team, providerCodeCounts, usedCodes),
+      crestUrl: team.crestUrl,
+      pending: false
+    }
+  ]));
+}
+
+function resolveTournamentDisplayCode(team, providerCodeCounts, usedCodes) {
+  const backendDisplayCode = normalizeTournamentCode(team.displayCode);
+  if (backendDisplayCode) {
+    usedCodes.add(backendDisplayCode);
+    return backendDisplayCode;
+  }
+
+  const providerCode = normalizeTournamentCode(team.tla);
+  if (providerCode && providerCodeCounts.get(providerCode) === 1) {
+    return providerCode;
+  }
+
+  const tokens = String(team.shortName || team.name || "TEAM")
+    .split(/\s+/)
+    .map(normalizeTournamentCode)
+    .filter(Boolean);
+  const prefixes = new Set([
+    "AC", "AFC", "AS", "CA", "CD", "CF", "CR", "EC", "FC", "FK",
+    "PAE", "RB", "RC", "RCD", "SC", "SE", "SK", "SL", "SSC"
+  ]);
+  const readableToken = tokens.find((token) => !prefixes.has(token)) || tokens[0] || "TEAM";
+  const readableCode = readableToken.slice(0, 3);
+  if (!usedCodes.has(readableCode)) {
+    usedCodes.add(readableCode);
+    return readableCode;
+  }
+
+  let suffix = 1;
+  while (usedCodes.has(`${readableCode}${suffix}`)) {
+    suffix += 1;
+  }
+
+  const uniqueCode = `${readableCode}${suffix}`;
+  usedCodes.add(uniqueCode);
+  return uniqueCode;
+}
+
+function normalizeTournamentCode(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/gi, "")
+    .toUpperCase()
+    .slice(0, 10);
+}
+
+function buildWorldCupRounds() {
+  const seed = (group, position) => state.simulator.groups[group]?.[position - 1] ?? null;
+  const thirdTeamsByTarget = resolveWorldCupThirdTeams();
+  const teamSource = (team) => ({ type: "team", team });
+  const winnerSource = (matchId) => ({ type: "winner", matchId });
+  const match = (id, left, right) => ({
+    id,
+    label: id,
+    sources: [left, right]
+  });
+
+  return [
+    {
+      id: "ROUND_OF_32",
+      label: "32 avos",
+      matches: [
+        match("M73", teamSource(seed("A", 2)), teamSource(seed("B", 2))),
+        match("M74", teamSource(seed("E", 1)), teamSource(thirdTeamsByTarget.E)),
+        match("M75", teamSource(seed("F", 1)), teamSource(seed("C", 2))),
+        match("M76", teamSource(seed("C", 1)), teamSource(seed("F", 2))),
+        match("M77", teamSource(seed("I", 1)), teamSource(thirdTeamsByTarget.I)),
+        match("M78", teamSource(seed("E", 2)), teamSource(seed("I", 2))),
+        match("M79", teamSource(seed("A", 1)), teamSource(thirdTeamsByTarget.A)),
+        match("M80", teamSource(seed("L", 1)), teamSource(thirdTeamsByTarget.L)),
+        match("M81", teamSource(seed("D", 1)), teamSource(thirdTeamsByTarget.D)),
+        match("M82", teamSource(seed("G", 1)), teamSource(thirdTeamsByTarget.G)),
+        match("M83", teamSource(seed("K", 2)), teamSource(seed("L", 2))),
+        match("M84", teamSource(seed("H", 1)), teamSource(seed("J", 2))),
+        match("M85", teamSource(seed("B", 1)), teamSource(thirdTeamsByTarget.B)),
+        match("M86", teamSource(seed("J", 1)), teamSource(seed("H", 2))),
+        match("M87", teamSource(seed("K", 1)), teamSource(thirdTeamsByTarget.K)),
+        match("M88", teamSource(seed("D", 2)), teamSource(seed("G", 2)))
+      ]
+    },
+    {
+      id: "ROUND_OF_16",
+      label: "Oitavas",
+      matches: [
+        match("M89", winnerSource("M74"), winnerSource("M77")),
+        match("M90", winnerSource("M73"), winnerSource("M75")),
+        match("M91", winnerSource("M76"), winnerSource("M78")),
+        match("M92", winnerSource("M79"), winnerSource("M80")),
+        match("M93", winnerSource("M83"), winnerSource("M84")),
+        match("M94", winnerSource("M81"), winnerSource("M82")),
+        match("M95", winnerSource("M86"), winnerSource("M88")),
+        match("M96", winnerSource("M85"), winnerSource("M87"))
+      ]
+    },
+    {
+      id: "QUARTER_FINALS",
+      label: "Quartas",
+      matches: [
+        match("M97", winnerSource("M89"), winnerSource("M90")),
+        match("M98", winnerSource("M93"), winnerSource("M94")),
+        match("M99", winnerSource("M91"), winnerSource("M92")),
+        match("M100", winnerSource("M95"), winnerSource("M96"))
+      ]
+    },
+    {
+      id: "SEMI_FINALS",
+      label: "Semifinais",
+      matches: [
+        match("M101", winnerSource("M97"), winnerSource("M98")),
+        match("M102", winnerSource("M99"), winnerSource("M100"))
+      ]
+    },
+    {
+      id: "FINAL",
+      label: "Final",
+      matches: [
+        match("M104", winnerSource("M101"), winnerSource("M102"))
+      ]
+    }
+  ];
+}
+
+function resolveWorldCupThirdTeams() {
+  const qualifyingGroups = state.simulator.thirdGroupOrder.slice(0, 8);
+  const key = [...qualifyingGroups].sort().join("");
+  const assignment = state.simulator.data.thirdPlaceAssignments?.[key] ?? "";
+  const targets = state.simulator.data.thirdPlaceTargetGroups?.length === 8
+    ? state.simulator.data.thirdPlaceTargetGroups
+    : WORLD_CUP_THIRD_TARGETS;
+
+  return Object.fromEntries(targets.map((target, index) => {
+    const sourceGroup = assignment[index];
+    return [target, state.simulator.groups[sourceGroup]?.[2] ?? {
+      key: `pending-third-${target}`,
+      id: null,
+      name: "Terceiro colocado pendente",
+      code: "3rd",
+      pending: true
+    }];
+  }));
+}
+
+function buildChampionsLeagueRounds(data) {
+  const teamIndex = buildTournamentTeamIndex(data);
+  const stageDefinitions = [
+    ["PLAYOFFS", "Playoffs"],
+    ["LAST_16", "Oitavas"],
+    ["QUARTER_FINALS", "Quartas"],
+    ["SEMI_FINALS", "Semifinais"],
+    ["FINAL", "Final"]
+  ];
+  const tiesByStage = new Map();
+
+  stageDefinitions.forEach(([stage, label]) => {
+    const matchesByPair = new Map();
+    data.matches
+      .filter((match) =>
+        match.stage === stage &&
+        teamIndex.has(Number(match.homeTeamId)) &&
+        teamIndex.has(Number(match.awayTeamId)))
+      .forEach((match) => {
+        const pair = [Number(match.homeTeamId), Number(match.awayTeamId)]
+          .sort((left, right) => left - right)
+          .join("-");
+        const stageMatches = matchesByPair.get(pair) ?? [];
+        stageMatches.push(match);
+        matchesByPair.set(pair, stageMatches);
+      });
+
+    const ties = Array.from(matchesByPair.entries())
+      .map(([pair, matches]) => {
+        const teamIds = pair.split("-").map(Number);
+        const participants = teamIds.map((teamId) => teamIndex.get(teamId)).filter(Boolean);
+        return {
+          id: `CL-${stage}-${pair}`,
+          label: matches.length > 1 ? `${matches.length} jogos` : "Jogo unico",
+          participants,
+          sourceMatches: matches,
+          actualWinner: calculateChampionsLeagueTieWinner(matches, participants)
+        };
+      })
+      .filter((tie) => tie.participants.length === 2)
+      .sort((left, right) =>
+        Math.min(...left.sourceMatches.map((match) => toTimestamp(match.utcDate))) -
+        Math.min(...right.sourceMatches.map((match) => toTimestamp(match.utcDate))));
+
+    if (ties.length > 0) {
+      tiesByStage.set(stage, { id: stage, label, ties });
+    }
+  });
+
+  const availableStages = stageDefinitions
+    .map(([stage]) => tiesByStage.get(stage))
+    .filter(Boolean);
+
+  for (let index = 0; index < availableStages.length - 1; index++) {
+    const current = availableStages[index];
+    const next = availableStages[index + 1];
+
+    current.ties.forEach((tie) => {
+      const advancingTeam = tie.participants.find((team) =>
+        next.ties.some((nextTie) =>
+          nextTie.participants.some((participant) => participant.key === team.key)));
+      if (advancingTeam) {
+        tie.actualWinner = advancingTeam;
+      }
+    });
+  }
+
+  const rounds = availableStages.map((stage, stageIndex) => {
+    const previousStage = availableStages[stageIndex - 1];
+    return {
+      id: stage.id,
+      label: stage.label,
+      matches: stage.ties.map((tie) => ({
+        id: tie.id,
+        label: tie.label,
+        sources: tie.participants.map((team) => {
+          const sourceTie = previousStage?.ties.find((previousTie) =>
+            previousTie.participants.some((participant) => participant.key === team.key));
+          return sourceTie
+            ? { type: "winner", matchId: sourceTie.id }
+            : { type: "team", team };
+        })
+      }))
+    };
+  });
+
+  const defaultWinners = {};
+  availableStages.forEach((stage) => {
+    stage.ties.forEach((tie) => {
+      if (tie.actualWinner) {
+        defaultWinners[tie.id] = tie.actualWinner.key;
+      }
+    });
+  });
+
+  return { rounds, defaultWinners };
+}
+
+function calculateChampionsLeagueTieWinner(matches, participants) {
+  const totals = new Map(participants.map((team) => [team.id, 0]));
+
+  matches.forEach((match) => {
+    if (Number.isFinite(match.homeScore)) {
+      totals.set(Number(match.homeTeamId), (totals.get(Number(match.homeTeamId)) ?? 0) + match.homeScore);
+    }
+    if (Number.isFinite(match.awayScore)) {
+      totals.set(Number(match.awayTeamId), (totals.get(Number(match.awayTeamId)) ?? 0) + match.awayScore);
+    }
+  });
+
+  if (totals.get(participants[0].id) !== totals.get(participants[1].id)) {
+    return totals.get(participants[0].id) > totals.get(participants[1].id)
+      ? participants[0]
+      : participants[1];
+  }
+
+  const latestMatch = [...matches].sort((left, right) =>
+    toTimestamp(right.utcDate) - toTimestamp(left.utcDate))[0];
+  if (latestMatch?.winner === "HOME_TEAM") {
+    return participants.find((team) => team.id === Number(latestMatch.homeTeamId)) ?? null;
+  }
+  if (latestMatch?.winner === "AWAY_TEAM") {
+    return participants.find((team) => team.id === Number(latestMatch.awayTeamId)) ?? null;
+  }
+
+  return null;
+}
+
+function resolveTournamentRounds() {
+  const resolvedMatches = new Map();
+
+  const rounds = state.simulator.rounds.map((round) => ({
+    ...round,
+    matches: round.matches.map((match) => {
+      const participants = match.sources.map((source) => {
+        if (source.type === "team") {
+          return source.team;
+        }
+
+        const parent = resolvedMatches.get(source.matchId);
+        const selectedTeamKey = state.simulator.winners[source.matchId];
+        return parent?.participants.find((team) => team?.key === selectedTeamKey) ?? null;
+      });
+
+      const validTeamKeys = participants.filter(Boolean).map((team) => team.key);
+      if (!validTeamKeys.includes(state.simulator.winners[match.id])) {
+        delete state.simulator.winners[match.id];
+      }
+
+      const resolvedMatch = { ...match, participants };
+      resolvedMatches.set(match.id, resolvedMatch);
+      return resolvedMatch;
+    })
+  }));
+
+  return rounds;
+}
+
+function animateWorldCupGroupPosition(group, currentIndex, targetIndex) {
+  const teams = state.simulator.groups[group];
+  if (
+    !teams
+    || currentIndex < 0
+    || currentIndex >= teams.length
+    || targetIndex < 0
+    || targetIndex >= teams.length
+    || currentIndex === targetIndex
+  ) {
+    return;
+  }
+
+  const groupElement = Array.from(
+    refs.simulatorContent.querySelectorAll("[data-world-cup-group]"))
+    .find((element) => element.dataset.worldCupGroup === group);
+  if (groupElement?.classList.contains("is-animating")) {
+    return;
+  }
+
+  const previousPositions = new Map(
+    Array.from(groupElement?.querySelectorAll("[data-team-key]") ?? [])
+      .map((element) => [element.dataset.teamKey, element.getBoundingClientRect()]));
+  const movedTeam = teams[currentIndex];
+  const displacedTeam = teams[targetIndex];
+
+  [teams[currentIndex], teams[targetIndex]] = [teams[targetIndex], teams[currentIndex]];
+  state.simulator.rounds = buildWorldCupRounds();
+  renderTournamentSimulator();
+
+  const updatedGroup = Array.from(
+    refs.simulatorContent.querySelectorAll("[data-world-cup-group]"))
+    .find((element) => element.dataset.worldCupGroup === group);
+  const status = document.getElementById("group-swap-status");
+  if (status) {
+    status.textContent = `${movedTeam.name} agora está em ${targetIndex + 1}º e ${displacedTeam.name} em ${currentIndex + 1}º no Grupo ${group}.`;
+  }
+
+  if (
+    !updatedGroup
+    || previousPositions.size === 0
+    || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    || typeof Element.prototype.animate !== "function"
+  ) {
+    return;
+  }
+
+  const buttons = Array.from(updatedGroup.querySelectorAll("[data-group-position]"));
+  const animations = [];
+  updatedGroup.classList.add("is-animating");
+  updatedGroup.setAttribute("aria-busy", "true");
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+
+  Array.from(updatedGroup.querySelectorAll("[data-team-key]")).forEach((element) => {
+    const previous = previousPositions.get(element.dataset.teamKey);
+    if (!previous) {
+      return;
+    }
+
+    const current = element.getBoundingClientRect();
+    const offsetX = previous.left - current.left;
+    const offsetY = previous.top - current.top;
+    if (offsetX === 0 && offsetY === 0) {
+      return;
+    }
+
+    element.classList.add("is-swapping");
+    animations.push(element.animate(
+      [
+        { transform: `translate(${offsetX}px, ${offsetY}px)`, zIndex: 2 },
+        { transform: "translate(0, 0)", zIndex: 2 }
+      ],
+      {
+        duration: 320,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)"
+      }));
+  });
+
+  Promise.allSettled(animations.map((animation) => animation.finished))
+    .finally(() => {
+      updatedGroup.classList.remove("is-animating");
+      updatedGroup.removeAttribute("aria-busy");
+      updatedGroup.querySelectorAll("[data-team-key]").forEach((element) => {
+        element.classList.remove("is-swapping");
+      });
+      buttons.forEach((button) => {
+        button.disabled = false;
+      });
+    });
+}
+
+function moveWorldCupThirdGroup(index, direction) {
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= state.simulator.thirdGroupOrder.length) {
+    return;
+  }
+
+  const order = state.simulator.thirdGroupOrder;
+  [order[index], order[targetIndex]] = [order[targetIndex], order[index]];
+  state.simulator.rounds = buildWorldCupRounds();
+  renderTournamentSimulator();
+}
+
+function renderTournamentSimulator() {
+  const data = state.simulator.data;
+  if (!data) {
+    return;
+  }
+
+  try {
+    refs.simulatorContent.className = "simulator-layout";
+    refs.simulatorContent.innerHTML = data.competitionCode === "WC"
+      ? renderWorldCupSimulator(data)
+      : renderChampionsLeagueSimulator(data);
+    refs.simulatorResetButton.disabled = false;
+  } catch (error) {
+    refs.simulatorContent.className = "simulator-error";
+    refs.simulatorContent.innerHTML = `
+      <strong>Os dados do torneio nao formam uma chave valida</strong>
+      <span>${escapeHtml(error?.message ?? "Formato inesperado.")}</span>
+    `;
+  }
+}
+
+function renderWorldCupSimulator(data) {
+  const groups = WORLD_CUP_GROUPS.map((group) => renderWorldCupGroup(group)).join("");
+  const thirds = state.simulator.thirdGroupOrder
+    .map((group, index) => renderWorldCupThirdRow(group, index))
+    .join("");
+  const activeStep = ["groups", "thirds", "bracket"].includes(state.simulator.activeStep)
+    ? state.simulator.activeStep
+    : "groups";
+  const steps = [
+    { id: "groups", number: "01", title: "Classifique os grupos", detail: "Defina as quatro posições" },
+    { id: "thirds", number: "02", title: "Ordene os terceiros", detail: "Oito seleções avançam" },
+    { id: "bracket", number: "03", title: "Simule a chave", detail: "Escolha cada vencedor" }
+  ];
+  let workspace;
+
+  if (activeStep === "groups") {
+    workspace = `
+      <section class="simulator-panel">
+        <div class="simulator-panel-header">
+          <div>
+            <span class="simulator-panel-eyebrow">Etapa 1 de 3</span>
+            <h3 class="simulator-panel-title">Como terminou cada grupo?</h3>
+          </div>
+          <p class="simulator-note">Escolha a posição final de cada seleção. As duas primeiras vagas avançam diretamente.</p>
+        </div>
+        ${renderQualificationLegend([
+          { tone: "direct", label: "1o e 2o", detail: "Classificacao direta" },
+          { tone: "playoff", label: "3o lugar", detail: "Disputa entre terceiros" },
+          { tone: "eliminated", label: "4o lugar", detail: "Eliminado" }
+        ])}
+        <div class="world-cup-groups">${groups}</div>
+        ${renderSimulatorStepActions(null, "thirds", "Continuar para os terceiros")}
+      </section>
+    `;
+  } else if (activeStep === "thirds") {
+    workspace = `
+      <section class="simulator-panel">
+        <div class="simulator-panel-header">
+          <div>
+            <span class="simulator-panel-eyebrow">Etapa 2 de 3</span>
+            <h3 class="simulator-panel-title">Quais foram os melhores terceiros?</h3>
+          </div>
+          <p class="simulator-note">Coloque os melhores desempenhos no topo. Os oito itens destacados seguem para a matriz oficial da FIFA.</p>
+        </div>
+        ${renderQualificationLegend([
+          { tone: "direct", label: "Top 8", detail: "Avanca ao mata-mata" },
+          { tone: "eliminated", label: "9o ao 12o", detail: "Eliminado" }
+        ])}
+        <div class="third-place-list">${thirds}</div>
+        ${renderSimulatorStepActions("groups", "bracket", "Montar a chave oficial")}
+      </section>
+    `;
+  } else {
+    workspace = `
+      ${renderBracketPanel(
+        "Etapa 3 de 3",
+        "Escolha quem avança",
+        "A chave M73-M104 já respeita o regulamento. Clique em uma seleção em cada confronto para levá-la à fase seguinte.",
+        resolveTournamentRounds())}
+    `;
+  }
+
+  return `
+    ${renderSimulatorOverview(
+      "FIFA World Cup 2026",
+      "Você define a classificação; o sistema aplica automaticamente a matriz oficial dos oito melhores terceiros.",
+      data)}
+    <span id="group-swap-status" class="sr-only" aria-live="polite"></span>
+    <div id="simulator-workspace">
+      ${renderSimulatorStepper(steps, activeStep)}
+      ${workspace}
+    </div>
+  `;
+}
+
+function renderWorldCupGroup(group) {
+  const teams = state.simulator.groups[group] ?? [];
+  return `
+    <article class="world-cup-group" data-world-cup-group="${escapeHtml(group)}">
+      <h4>Grupo ${escapeHtml(group)}</h4>
+      ${teams.map((team, index) => {
+        const positionMeta = getWorldCupPositionMeta(index);
+        return `
+        <div
+          class="ranking-team ${positionMeta.className}"
+          data-team-key="${escapeHtml(team.key)}">
+          <span class="ranking-team-identity">
+            ${renderTournamentTeamCrest(team)}
+            <span class="ranking-team-copy">
+              <strong>${escapeHtml(team.name)}</strong>
+              <span class="ranking-team-meta">
+                <span>${escapeHtml(team.code)}</span>
+                <span class="qualification-tag qualification-tag--${positionMeta.tone}">
+                  ${escapeHtml(positionMeta.label)}
+                </span>
+              </span>
+            </span>
+          </span>
+          <div class="ranking-position-control">
+            <span class="ranking-position-label">Posição</span>
+            <span
+              class="ranking-position-options"
+              role="group"
+              aria-label="Posição de ${escapeHtml(team.name)} no Grupo ${escapeHtml(group)}">
+              ${teams.map((_, positionIndex) => `
+                <button
+                  type="button"
+                  class="ranking-position-button${positionIndex === index ? " is-active" : ""}"
+                  data-group="${escapeHtml(group)}"
+                  data-group-index="${index}"
+                  data-group-position="${positionIndex}"
+                  aria-label="Definir ${escapeHtml(team.name)} como ${positionIndex + 1}º do Grupo ${escapeHtml(group)}"
+                  aria-pressed="${positionIndex === index}">
+                  ${positionIndex + 1}º
+                </button>
+              `).join("")}
+            </span>
+          </div>
+        </div>
+      `;
+      }).join("")}
+    </article>
+  `;
+}
+
+function renderWorldCupThirdRow(group, index) {
+  const team = state.simulator.groups[group]?.[2];
+  const qualified = index < 8;
+  return `
+    <div class="third-place-row ${qualified ? "is-qualified" : "is-eliminated"}">
+      <span class="ranking-position">${index + 1}</span>
+      <span class="ranking-team-identity">
+        ${renderTournamentTeamCrest(team)}
+        <span class="ranking-team-copy">
+          <strong>3o ${escapeHtml(group)} - ${escapeHtml(team?.name ?? "Pendente")}</strong>
+          <span>${qualified ? "Classificado" : "Eliminado"}</span>
+        </span>
+      </span>
+      <span class="qualification-tag qualification-tag--${qualified ? "direct" : "eliminated"}">
+        ${qualified ? "Avanca" : "Fora"}
+      </span>
+      <span class="ranking-actions">
+        <button
+          type="button"
+          class="ranking-move"
+          data-third-index="${index}"
+          data-third-move="-1"
+          aria-label="Subir terceiro colocado do Grupo ${escapeHtml(group)}"
+          ${index === 0 ? "disabled" : ""}>
+          <span class="material-symbols-outlined">keyboard_arrow_up</span>
+        </button>
+        <button
+          type="button"
+          class="ranking-move"
+          data-third-index="${index}"
+          data-third-move="1"
+          aria-label="Descer terceiro colocado do Grupo ${escapeHtml(group)}"
+          ${index === state.simulator.thirdGroupOrder.length - 1 ? "disabled" : ""}>
+          <span class="material-symbols-outlined">keyboard_arrow_down</span>
+        </button>
+      </span>
+    </div>
+  `;
+}
+
+function getWorldCupPositionMeta(index) {
+  if (index < 2) {
+    return {
+      className: "is-direct",
+      tone: "direct",
+      label: "Direto"
+    };
+  }
+
+  if (index === 2) {
+    return {
+      className: "is-playoff",
+      tone: "playoff",
+      label: "3o lugar"
+    };
+  }
+
+  return {
+    className: "is-eliminated",
+    tone: "eliminated",
+    label: "Eliminado"
+  };
+}
+
+function renderTournamentTeamCrest(team) {
+  const code = team?.code || "TBD";
+  return `
+    <span class="ranking-team-crest-shell" aria-hidden="true">
+      <span class="ranking-team-crest-fallback">${escapeHtml(code)}</span>
+      ${team?.crestUrl ? `
+        <img
+          class="ranking-team-crest"
+          src="${escapeHtml(team.crestUrl)}"
+          alt=""
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror="this.remove()">
+      ` : ""}
+    </span>
+  `;
+}
+
+function renderChampionsLeagueSimulator(data) {
+  const standings = (data.standings ?? []).slice(0, 36);
+  const teamIndex = buildTournamentTeamIndex(data);
+  const activeStep = standings.length > 0 && state.simulator.activeStep === "standings"
+    ? "standings"
+    : "bracket";
+  const zoneCounts = standings.reduce((counts, standing) => {
+    const meta = getChampionsLeagueStandingMeta(standing.position);
+    counts[meta.zone] = (counts[meta.zone] ?? 0) + 1;
+    return counts;
+  }, { direct: 0, playoff: 0, eliminated: 0 });
+  const selectedZone = ["all", "direct", "playoff", "eliminated"].includes(state.simulator.standingZone)
+    ? state.simulator.standingZone
+    : "all";
+  const visibleStandings = selectedZone === "all"
+    ? standings
+    : standings.filter((standing) => getChampionsLeagueStandingMeta(standing.position).zone === selectedZone);
+  const steps = [
+    { id: "standings", number: "01", title: "Entenda os seeds", detail: "Classificação da fase de liga" },
+    { id: "bracket", number: "02", title: "Simule o mata-mata", detail: "Chave oficial publicada" }
+  ];
+  const standingsPanel = standings.length > 0
+    ? `
+      <section class="simulator-panel">
+        <div class="simulator-panel-header">
+          <div>
+            <span class="simulator-panel-eyebrow">Etapa 1 de 2</span>
+            <h3 class="simulator-panel-title">Classificação da fase de liga</h3>
+          </div>
+          <p class="simulator-note">Do 1º ao 8º lugar, os clubes avançam às oitavas. Do 9º ao 24º, disputam os playoffs.</p>
+        </div>
+        ${renderQualificationLegend([
+          { tone: "direct", label: "1o ao 8o", detail: "Oitavas de final" },
+          { tone: "playoff", label: "9o ao 24o", detail: "Playoffs" },
+          { tone: "eliminated", label: "25o ao 36o", detail: "Eliminados" }
+        ])}
+        ${renderStandingZoneFilters(zoneCounts, selectedZone)}
+        <div class="standings-strip">
+          ${visibleStandings.map((standing) => {
+            const team = teamIndex.get(Number(standing.teamId)) ?? {
+              name: standing.teamName,
+              code: standing.teamTla || String(standing.teamName).slice(0, 3).toUpperCase()
+            };
+            const qualification = getChampionsLeagueStandingMeta(standing.position);
+            return `
+              <article class="standing-seed is-${qualification.zone}">
+                <span class="standing-position">${standing.position}</span>
+                ${renderTournamentTeamCrest(team)}
+                <span class="standing-team-copy">
+                  <strong>${escapeHtml(standing.teamName)}</strong>
+                  <span>${standing.points} pts</span>
+                </span>
+                <span class="qualification-tag qualification-tag--${qualification.tone}">
+                  ${escapeHtml(qualification.label)}
+                </span>
+              </article>
+            `;
+          }).join("") || `
+            <div class="simulator-zone-empty">
+              Nenhuma equipe disponivel nesta zona.
+            </div>
+          `}
+        </div>
+        ${renderSimulatorStepActions(null, "bracket", "Ir para o mata-mata")}
+      </section>
+    `
+    : "";
+  const bracketPanel = `
+    ${renderBracketPanel(
+      "Etapa 2 de 2",
+      "Chave oficial e simulação",
+      "Os resultados reais aparecem como ponto de partida. Clique em outro clube para testar um caminho alternativo.",
+      resolveTournamentRounds())}
+  `;
+
+  return `
+    ${renderSimulatorOverview(
+      "UEFA Champions League",
+      "A classificação explica os seeds; os confrontos seguem a chave oficial publicada pela API.",
+      data)}
+    <div id="simulator-workspace">
+      ${renderSimulatorStepper(standings.length > 0 ? steps : steps.slice(1), activeStep)}
+      ${activeStep === "standings" ? standingsPanel : bracketPanel}
+    </div>
+  `;
+}
+
+function getChampionsLeagueStandingMeta(position) {
+  if (position <= 8) {
+    return {
+      zone: "direct",
+      tone: "direct",
+      label: "Oitavas"
+    };
+  }
+
+  if (position <= 24) {
+    return {
+      zone: "playoff",
+      tone: "playoff",
+      label: "Playoff"
+    };
+  }
+
+  return {
+    zone: "eliminated",
+    tone: "eliminated",
+    label: "Eliminado"
+  };
+}
+
+function renderStandingZoneFilters(counts, selectedZone) {
+  const filters = [
+    {
+      id: "all",
+      label: "Todos",
+      count: Number(counts.direct ?? 0) + Number(counts.playoff ?? 0) + Number(counts.eliminated ?? 0)
+    },
+    { id: "direct", label: "Classificados", count: counts.direct ?? 0 },
+    { id: "playoff", label: "Playoffs", count: counts.playoff ?? 0 },
+    { id: "eliminated", label: "Eliminados", count: counts.eliminated ?? 0 }
+  ];
+
+  return `
+    <div class="standing-zone-filters" role="group" aria-label="Filtrar classificacao por zona">
+      ${filters.map((filter) => `
+        <button
+          type="button"
+          class="standing-zone-filter standing-zone-filter--${filter.id}${selectedZone === filter.id ? " is-active" : ""}"
+          data-standing-zone="${filter.id}"
+          aria-pressed="${selectedZone === filter.id}">
+          <span>${escapeHtml(filter.label)}</span>
+          <strong>${escapeHtml(String(filter.count))}</strong>
+        </button>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderQualificationLegend(items) {
+  return `
+    <div class="qualification-legend" aria-label="Legenda das zonas de classificacao">
+      ${items.map((item) => `
+        <span class="qualification-legend-item qualification-legend-item--${item.tone}">
+          <span class="qualification-legend-dot" aria-hidden="true"></span>
+          <strong>${escapeHtml(item.label)}</strong>
+          <span>${escapeHtml(item.detail)}</span>
+        </span>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderSimulatorStepper(steps, activeStep) {
+  const activeIndex = Math.max(0, steps.findIndex((step) => step.id === activeStep));
+  return `
+    <nav class="simulator-stepper" style="--step-count:${steps.length}" aria-label="Etapas do simulador">
+      ${steps.map((step, index) => `
+        <button
+          type="button"
+          class="simulator-step${step.id === activeStep ? " is-active" : ""}${index < activeIndex ? " is-complete" : ""}"
+          data-simulator-step="${escapeHtml(step.id)}"
+          aria-current="${step.id === activeStep ? "step" : "false"}">
+          <span class="simulator-step-number">
+            ${index < activeIndex
+              ? '<span class="material-symbols-outlined" aria-hidden="true">check</span>'
+              : escapeHtml(step.number)}
+          </span>
+          <span class="simulator-step-copy">
+            <strong>${escapeHtml(step.title)}</strong>
+            <span>${escapeHtml(step.detail)}</span>
+          </span>
+        </button>
+      `).join("")}
+    </nav>
+  `;
+}
+
+function renderSimulatorStepActions(previousStep, nextStep, nextLabel) {
+  return `
+    <div class="simulator-step-actions">
+      <span>
+        ${previousStep ? `
+          <button type="button" class="stitch-ghost-action" data-simulator-step="${escapeHtml(previousStep)}">
+            <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+            Voltar
+          </button>
+        ` : ""}
+      </span>
+      <span>
+        ${nextStep ? `
+          <button type="button" class="stitch-primary-inline" data-simulator-step="${escapeHtml(nextStep)}">
+            ${escapeHtml(nextLabel ?? "Continuar")}
+            <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+          </button>
+        ` : ""}
+      </span>
+    </div>
+  `;
+}
+
+function renderSimulatorOverview(title, description, data) {
+  const source = data.fromCache ? "Cache PostgreSQL" : "API externa";
+  const selectedWinners = Object.keys(state.simulator.winners).length;
+  return `
+    <section class="simulator-panel simulator-overview">
+      <div class="simulator-overview-main">
+        <span class="simulator-overview-icon" aria-hidden="true">
+          <span class="material-symbols-outlined">emoji_events</span>
+        </span>
+        <div class="simulator-overview-copy">
+          <span class="simulator-panel-eyebrow">${escapeHtml(data.competitionCode)} ${escapeHtml(String(data.season))}</span>
+          <h3 class="simulator-panel-title">${escapeHtml(title)}</h3>
+          <p class="simulator-note">${escapeHtml(description)}</p>
+        </div>
+      </div>
+      <div class="simulator-overview-side">
+        <span class="simulator-source-badge">
+          <span class="material-symbols-outlined text-[15px]">database</span>
+          ${escapeHtml(source)}
+        </span>
+        <div class="simulator-overview-stats" aria-label="Resumo dos dados do torneio">
+          <span><strong>${escapeHtml(String(data.teams?.length ?? 0))}</strong> equipes</span>
+          <span><strong>${escapeHtml(String(data.matches?.length ?? 0))}</strong> partidas</span>
+          <span><strong>${escapeHtml(String(selectedWinners))}</strong> escolhas</span>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderBracketPanel(eyebrow, title, description, rounds) {
+  const finalMatch = rounds.at(-1)?.matches?.[0];
+  const championKey = finalMatch ? state.simulator.winners[finalMatch.id] : null;
+  const champion = finalMatch?.participants.find((team) => team?.key === championKey);
+  const allMatches = rounds.flatMap((round) => round.matches);
+  const resolvedMatches = allMatches.filter((match) => {
+    const selectedKey = state.simulator.winners[match.id];
+    return selectedKey && match.participants.some((team) => team?.key === selectedKey);
+  }).length;
+  const progress = allMatches.length
+    ? Math.round((resolvedMatches / allMatches.length) * 100)
+    : 0;
+
+  return `
+    <section class="simulator-panel">
+      <div class="simulator-panel-header">
+        <div>
+          <span class="simulator-panel-eyebrow">${escapeHtml(eyebrow)}</span>
+          <h3 class="simulator-panel-title">${escapeHtml(title)}</h3>
+        </div>
+        <p class="simulator-note">${escapeHtml(description)}</p>
+      </div>
+      ${renderQualificationLegend([
+        { tone: "direct", label: "Avanca", detail: "Vencedor escolhido" },
+        { tone: "eliminated", label: "Eliminado", detail: "Perde o confronto" },
+        { tone: "pending", label: "Em disputa", detail: "Aguardando escolha" }
+      ])}
+      <div class="bracket-progress" aria-label="${resolvedMatches} de ${allMatches.length} confrontos definidos">
+        <div>
+          <span>Progresso da simulacao</span>
+          <strong>${resolvedMatches} de ${allMatches.length} confrontos</strong>
+        </div>
+        <div class="bracket-progress-track">
+          <span style="width:${progress}%"></span>
+        </div>
+        <span class="bracket-progress-value">${progress}%</span>
+      </div>
+      <div class="bracket-scroll custom-scrollbar">
+        <div class="tournament-bracket">
+          ${rounds.map((round, index) => `
+            <div class="bracket-round bracket-round--${getBracketRoundTone(index, rounds.length)}">
+              <h4 class="bracket-round-title">${escapeHtml(round.label)}</h4>
+              ${round.matches.map(renderBracketMatch).join("")}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      ${champion ? `
+        <div class="champion-card mt-lg" role="status">
+          <span class="champion-card-trophy material-symbols-outlined" aria-hidden="true">emoji_events</span>
+          ${renderTournamentTeamCrest(champion)}
+          <span class="champion-card-copy">
+            <span>Campeao da simulacao</span>
+            <strong>${escapeHtml(champion.name)}</strong>
+            <span>O caminho foi concluido. Troque qualquer vencedor para testar outro cenario.</span>
+          </span>
+        </div>
+      ` : ""}
+    </section>
+  `;
+}
+
+function renderBracketMatch(match) {
+  const selectedKey = state.simulator.winners[match.id];
+  const resolved = selectedKey && match.participants.some((team) => team?.key === selectedKey);
+  return `
+    <article class="bracket-match${resolved ? " is-resolved" : ""}">
+      <div class="bracket-match-id">
+        <span>${escapeHtml(match.label)}</span>
+        <span>${resolved ? "Definido" : escapeHtml(match.id)}</span>
+      </div>
+      ${match.participants.map((team, index) => renderBracketTeam(match, team, index)).join("")}
+    </article>
+  `;
+}
+
+function renderBracketTeam(match, team, index) {
+  if (!team) {
+    return `
+      <button type="button" class="bracket-team" disabled>
+        <span class="bracket-team-code">TBD</span>
+        <span class="bracket-team-name">Aguardando vencedor</span>
+      </button>
+    `;
+  }
+
+  const selected = state.simulator.winners[match.id] === team.key;
+  const hasWinner = Boolean(state.simulator.winners[match.id]);
+  const eliminated = hasWinner && !selected;
+  const justSelected = selected &&
+    state.simulator.lastSelection?.matchId === match.id &&
+    state.simulator.lastSelection?.teamKey === team.key;
+  return `
+    <button
+      type="button"
+      class="bracket-team${selected ? " is-winner" : ""}${eliminated ? " is-eliminated" : ""}${justSelected ? " is-just-selected" : ""}"
+      data-bracket-match="${escapeHtml(match.id)}"
+      data-team-key="${escapeHtml(team.key)}"
+      aria-pressed="${selected}"
+      aria-label="Selecionar ${escapeHtml(team.name)} como vencedor de ${escapeHtml(match.id)}"
+      ${team.pending ? "disabled" : ""}>
+      <span class="bracket-team-code">
+        <span class="bracket-team-fallback">${escapeHtml(team.code || String(index + 1))}</span>
+        ${team.crestUrl ? `
+          <img
+            class="bracket-team-crest"
+            src="${escapeHtml(team.crestUrl)}"
+            alt=""
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            onerror="this.remove()">
+        ` : ""}
+      </span>
+      <span class="bracket-team-name">${escapeHtml(team.name)}</span>
+      <span class="bracket-team-status">
+        <span class="material-symbols-outlined" aria-hidden="true">${selected ? "check_circle" : eliminated ? "cancel" : "touch_app"}</span>
+        ${selected ? "Avanca" : eliminated ? "Eliminado" : "Escolher"}
+      </span>
+    </button>
+  `;
+}
+
+function getBracketRoundTone(index, totalRounds) {
+  if (index === totalRounds - 1) {
+    return "final";
+  }
+
+  if (index === totalRounds - 2) {
+    return "semifinal";
+  }
+
+  if (index === totalRounds - 3) {
+    return "quarter";
+  }
+
+  return "opening";
+}
+
 function isAuthenticated() {
   return Boolean(state.token && state.user);
 }
@@ -2586,13 +5355,32 @@ async function guardedAction(callback, adminOnly = false) {
 
 function setStatus(message, isError = false) {
   refs.status.textContent = message;
-  refs.status.style.color = isError ? "#fca5a5" : "#cfe0ff";
+  refs.status.style.color = isError ? "#b3261e" : "#435047";
 }
 
 function setOutput(payload) {
-  refs.output.textContent = typeof payload === "string"
-    ? payload
-    : JSON.stringify(payload, null, 2);
+  const safePayload = sanitizeOutput(payload);
+  refs.output.textContent = typeof safePayload === "string"
+    ? safePayload
+    : JSON.stringify(safePayload, null, 2);
+}
+
+function sanitizeOutput(value) {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeOutput);
+  }
+
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+
+  return Object.fromEntries(Object.entries(value).map(([key, entryValue]) => {
+    const normalizedKey = key.toLowerCase();
+    const isSensitive = ["token", "password", "secret", "authorization", "apitoken"]
+      .some((term) => normalizedKey.includes(term));
+
+    return [key, isSensitive ? "[REDACTED]" : sanitizeOutput(entryValue)];
+  }));
 }
 
 function handleError(error) {
