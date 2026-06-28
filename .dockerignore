@@ -1,0 +1,16 @@
+.git
+.vs
+.vscode
+.tmp
+bin
+obj
+TestResults
+**/bin
+**/obj
+*.user
+*.suo
+*.db
+*.log
+.env
+.env.*
+!.env.example

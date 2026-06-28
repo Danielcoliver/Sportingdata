@@ -25,6 +25,8 @@ public sealed class LoginRequest
 
     [Required]
     public string Password { get; set; } = string.Empty;
+
+    public bool RememberSession { get; set; }
 }
 
 public sealed class TeamRequest

@@ -53,7 +53,7 @@ Use the seeded account:
 - e-mail: `admin@sportingdata.local`
 - password: `SportingData123!`
 
-When `Keep this session in this browser` is checked, the page stores the JWT in local storage. Otherwise, it uses session storage.
+When `Keep this session in this browser` is checked, the backend issues a persistent `HttpOnly` cookie until the JWT expires. Otherwise, the browser receives a session cookie.
 
 ## 6. Import data
 You have two options:
@@ -109,9 +109,8 @@ If you prefer testing the API directly, open:
 
 Suggested flow in Swagger:
 1. `POST /api/auth/login`
-2. Copy the JWT token
-3. Click `Authorize`
-4. Call protected endpoints
+2. Keep the same browser tab open so the authentication cookie is available
+3. Call protected endpoints
 
 ## 9. Run automated tests
 Run:

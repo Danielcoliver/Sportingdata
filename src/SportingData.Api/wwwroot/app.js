@@ -124,6 +124,11 @@ const ROUTES = {
     description: "Perfil, elenco e calendario da equipe.",
     screenId: "team-detail-screen"
   },
+  "player-detail": {
+    title: "Jogador",
+    description: "Perfil, vinculos e estatisticas do jogador.",
+    screenId: "player-detail-screen"
+  },
   "manage-players": {
     title: "Jogadores",
     description: "Gerencie atletas, vínculos com equipes e informações esportivas.",
@@ -160,8 +165,7 @@ const ROUTES = {
 };
 
 const state = {
-  token: getStoredSessionValue("sportingdata-token") ?? "",
-  user: parseStoredUser(),
+  user: null,
   route: "dashboard",
   dashboard: {
     teams: 0,
@@ -193,6 +197,10 @@ const state = {
   teamDetail: {
     teamId: null,
     previousRoute: "manage-teams"
+  },
+  playerDetail: {
+    playerId: null,
+    previousRoute: "manage-players"
   },
   simulator: {
     data: null,
@@ -233,6 +241,7 @@ const refs = {
   dashboardPreview: document.getElementById("dashboard-preview"),
   dashboardActivity: document.getElementById("dashboard-activity"),
   teamDetailContent: document.getElementById("team-detail-content"),
+  playerDetailContent: document.getElementById("player-detail-content"),
   teamsSearch: document.getElementById("teams-search"),
   teamsSort: document.getElementById("teams-sort"),
   playersSearch: document.getElementById("players-search"),
@@ -299,23 +308,23 @@ setupSimulator();
 setupInteractiveControls();
 window.addEventListener("hashchange", syncRoute);
 
-syncUi();
-syncRoute();
+initializeSession();
 
-if (isAuthenticated()) {
-  initializePrivateWorkspace();
-}
+async function initializeSession() {
+  removeStoredSession();
+  syncUi();
+  syncRoute();
 
-function parseStoredUser() {
   try {
-    return JSON.parse(getStoredSessionValue("sportingdata-user") ?? "null");
-  } catch {
-    return null;
+    const response = await apiRequest("/api/auth/session", {}, false);
+    persistSession(response);
+    await initializePrivateWorkspace();
+    syncRoute();
+  } catch (error) {
+    if (error?.status !== 401) {
+      handleError(error);
+    }
   }
-}
-
-function getStoredSessionValue(key) {
-  return localStorage.getItem(key) ?? sessionStorage.getItem(key);
 }
 
 function setupInteractiveControls() {
@@ -579,8 +588,19 @@ function setupNavigation() {
       return;
     }
 
+    const playerTrigger = event.target.closest("[data-player-detail-id]");
+    if (playerTrigger) {
+      event.preventDefault();
+      navigatePlayerDetail(playerTrigger.dataset.playerDetailId);
+      return;
+    }
+
     if (event.target.closest("[data-team-detail-back]")) {
       navigate(state.teamDetail.previousRoute || (isAdmin() ? "manage-teams" : "explorer"));
+    }
+
+    if (event.target.closest("[data-player-detail-back]")) {
+      navigate(state.playerDetail.previousRoute || (isAdmin() ? "manage-players" : "explorer"));
     }
   });
 }
@@ -617,7 +637,8 @@ function setupAuthForms() {
         method: "POST",
         body: JSON.stringify({
           email: document.getElementById("login-email").value.trim(),
-          password: document.getElementById("login-password").value
+          password: document.getElementById("login-password").value,
+          rememberSession: document.getElementById("remember-session")?.checked ?? false
         })
       }, false);
 
@@ -1020,7 +1041,13 @@ function setupActions() {
     }, false);
   });
 
-  document.getElementById("btn-logout").addEventListener("click", () => {
+  document.getElementById("btn-logout").addEventListener("click", async () => {
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" }, false);
+    } catch {
+      // The local UI still needs to leave the authenticated state if the network drops.
+    }
+
     clearSession();
     navigate("dashboard");
   });
@@ -1212,7 +1239,7 @@ function syncUi() {
   refs.permissionSummary.textContent = admin
     ? "Seu perfil pode acessar exploracao, importacao e rotas administrativas protegidas."
     : "Seu perfil navega apenas pelas rotas de leitura. Acoes administrativas ficam ocultas e protegidas na API.";
-  refs.tokenPreview.textContent = state.token ? "Token ativo nesta sessao" : "Token indisponivel";
+  refs.tokenPreview.textContent = "Sessao protegida por cookie HttpOnly";
 
   document.querySelectorAll("[data-admin-only]").forEach((element) => {
     element.classList.toggle("is-hidden", !admin);
@@ -1270,9 +1297,15 @@ function syncRoute() {
     renderTeamDetail();
   }
 
+  if (routeConfig.screenId === "player-detail-screen") {
+    renderPlayerDetail();
+  }
+
   const expectedHash = nextRoute === "team-detail" && state.teamDetail.teamId
     ? `#team/${encodeURIComponent(state.teamDetail.teamId)}`
-    : `#${nextRoute}`;
+    : nextRoute === "player-detail" && state.playerDetail.playerId
+      ? `#player/${encodeURIComponent(state.playerDetail.playerId)}`
+      : `#${nextRoute}`;
 
   if (desiredRoute !== nextRoute && location.hash !== expectedHash) {
     location.hash = `#${nextRoute}`;
@@ -1287,6 +1320,14 @@ function getRouteFromHash() {
     if (teamId) {
       state.teamDetail.teamId = teamId;
       return "team-detail";
+    }
+  }
+
+  if (route.startsWith("player/")) {
+    const playerId = decodeURIComponent(route.slice("player/".length)).trim();
+    if (playerId) {
+      state.playerDetail.playerId = playerId;
+      return "player-detail";
     }
   }
 
@@ -1328,6 +1369,20 @@ function navigateTeamDetail(teamId) {
   state.teamDetail.teamId = String(teamId);
   scrollWorkspaceToTop();
   location.hash = `#team/${encodeURIComponent(teamId)}`;
+}
+
+function navigatePlayerDetail(playerId) {
+  if (!playerId) {
+    return;
+  }
+
+  if (state.route !== "player-detail" && ROUTES[state.route]) {
+    state.playerDetail.previousRoute = state.route;
+  }
+
+  state.playerDetail.playerId = String(playerId);
+  scrollWorkspaceToTop();
+  location.hash = `#player/${encodeURIComponent(playerId)}`;
 }
 
 function scrollWorkspaceToTop() {
@@ -1452,28 +1507,17 @@ function isWorldCupEditionYear(year) {
 }
 
 function persistSession(authResponse) {
-  state.token = authResponse.token;
   state.user = {
     fullName: authResponse.fullName,
     email: authResponse.email,
     role: authResponse.role
   };
 
-  const rememberSession = document.getElementById("remember-session")?.checked ?? false;
-  const storage = rememberSession ? localStorage : sessionStorage;
-
-  localStorage.removeItem("sportingdata-token");
-  localStorage.removeItem("sportingdata-user");
-  sessionStorage.removeItem("sportingdata-token");
-  sessionStorage.removeItem("sportingdata-user");
-
-  storage.setItem("sportingdata-token", state.token);
-  storage.setItem("sportingdata-user", JSON.stringify(state.user));
+  removeStoredSession();
   syncUi();
 }
 
 function clearSession() {
-  state.token = "";
   state.user = null;
   state.dashboard = { teams: 0, players: 0, matches: 0, metrics: 0 };
   state.lookups = { teams: [], players: [], matches: [], metrics: [] };
@@ -1488,11 +1532,10 @@ function clearSession() {
     }
   };
   state.management = { entity: "teams", editingId: null, items: [] };
+  state.teamDetail = { teamId: null, previousRoute: "manage-teams" };
+  state.playerDetail = { playerId: null, previousRoute: "manage-players" };
 
-  localStorage.removeItem("sportingdata-token");
-  localStorage.removeItem("sportingdata-user");
-  sessionStorage.removeItem("sportingdata-token");
-  sessionStorage.removeItem("sportingdata-user");
+  removeStoredSession();
 
   refs.statTeams.textContent = "0";
   refs.statPlayers.textContent = "0";
@@ -1530,25 +1573,29 @@ function clearSession() {
   syncUi();
 }
 
+function removeStoredSession() {
+  localStorage.removeItem("sportingdata-token");
+  localStorage.removeItem("sportingdata-user");
+  sessionStorage.removeItem("sportingdata-token");
+  sessionStorage.removeItem("sportingdata-user");
+}
+
 async function apiRequest(path, options = {}, requiresAuth = true) {
   const headers = {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
     ...(options.headers ?? {})
   };
 
-  if (requiresAuth && state.token) {
-    headers.Authorization = `Bearer ${state.token}`;
-  }
-
   let response;
   try {
     response = await fetch(path, {
       ...options,
+      credentials: "same-origin",
       headers
     });
   } catch {
     throw new Error(
-      "Nao foi possivel conectar com a API. Reinicie o projeto e acesse http://localhost:5000."
+      "Nao foi possivel conectar com a API."
     );
   }
 
@@ -1636,6 +1683,10 @@ async function refreshLookups() {
 
   if (state.route === "team-detail") {
     renderTeamDetail();
+  }
+
+  if (state.route === "player-detail") {
+    renderPlayerDetail();
   }
 }
 
@@ -2611,7 +2662,7 @@ function renderPlayersTable(items, showActions) {
                         <span class="material-symbols-outlined" style="font-size:16px;">person</span>
                       </div>
                       <span>
-                        <span class="entity-title">${escapeHtml(item.fullName ?? "-")}</span>
+                        <button type="button" class="entity-title player-name-link" data-player-detail-id="${escapeHtml(String(item.id ?? ""))}">${escapeHtml(item.fullName ?? "-")}</button>
                         ${affiliations.length > 1
                           ? `<span class="entity-subtitle">${escapeHtml(`${affiliations.length} vínculos encontrados`)}</span>`
                           : ""}
@@ -2926,6 +2977,266 @@ function renderTeamDetail() {
         "Nenhum proximo jogo foi importado para esta equipe."
       )}
     </div>
+  `;
+}
+
+function renderPlayerDetail() {
+  if (!refs.playerDetailContent) {
+    return;
+  }
+
+  const playerId = state.playerDetail.playerId;
+  const player = state.lookups.players.find((item) => String(item.id) === String(playerId));
+
+  if (!player) {
+    refs.screenTitle.textContent = "Jogador";
+    refs.screenDescription.textContent = "Perfil, vinculos e estatisticas do jogador.";
+    refs.playerDetailContent.className = "team-detail-empty";
+    refs.playerDetailContent.innerHTML = state.lookups.players.length
+      ? `
+        <span class="material-symbols-outlined">person_off</span>
+        <strong>Jogador nao encontrado</strong>
+        <p>O registro pode ter sido removido ou ainda nao foi carregado.</p>
+        <button type="button" class="secondary-button" data-player-detail-back>Voltar para jogadores</button>
+      `
+      : `
+        <span class="material-symbols-outlined">progress_activity</span>
+        <strong>Carregando jogador...</strong>
+        <p>Estamos preparando os dados ja salvos na plataforma.</p>
+      `;
+    return;
+  }
+
+  const affiliations = getPlayerAffiliations(player);
+  const playerMetrics = getPlayerMetrics(player);
+  const matchMetricGroups = getPlayerMatchMetricGroups(playerMetrics);
+  const primaryTeam = state.lookups.teams.find((team) => String(team.id) === String(player.teamId));
+  const positions = [...new Set(affiliations.map((entry) => entry.position).filter(Boolean))];
+  const shirtNumbers = [...new Set(affiliations.map((entry) => entry.shirtNumber).filter(Boolean))];
+  const status = getPlayerStatusMeta(player);
+  const age = calculateAge(player.birthDate);
+  const goals = getPlayerMetricTotal(playerMetrics, ["goal", "goals", "gol", "gols"]);
+  const assists = getPlayerMetricTotal(playerMetrics, ["assist", "assists", "assistencia", "assistencias"]);
+  const averageRating = getPlayerMetricAverage(playerMetrics, ["rating", "average rating", "nota"]);
+
+  refs.screenTitle.textContent = player.fullName || "Jogador";
+  refs.screenDescription.textContent = "Perfil, vinculos e estatisticas do jogador.";
+  refs.playerDetailContent.className = "team-detail-page player-detail-page";
+  refs.playerDetailContent.innerHTML = `
+    <button type="button" class="team-detail-back" data-player-detail-back>
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      Voltar
+    </button>
+
+    <article class="team-detail-hero player-detail-hero">
+      <div class="team-detail-identity">
+        <div class="team-detail-crest player-detail-avatar" aria-hidden="true">
+          <span class="material-symbols-outlined">person</span>
+        </div>
+        <div class="team-detail-copy">
+          <span class="team-detail-eyebrow">Pagina do jogador</span>
+          <h2>${escapeHtml(player.fullName ?? "-")}</h2>
+          <div class="team-detail-meta">
+            ${positions.length ? `<span>${escapeHtml(positions.join(" / "))}</span>` : ""}
+            ${shirtNumbers.length ? `<span>${escapeHtml(`Camisa ${shirtNumbers.join(", ")}`)}</span>` : ""}
+            ${primaryTeam ? `<span>${escapeHtml(primaryTeam.name)}</span>` : ""}
+            ${player.nationality ? `<span>${escapeHtml(player.nationality)}</span>` : ""}
+          </div>
+        </div>
+      </div>
+      <div class="team-detail-status">
+        ${renderTablePill(status.label, status.tone)}
+      </div>
+    </article>
+
+    <section class="team-detail-stats" aria-label="Resumo do jogador">
+      ${renderTeamDetailStat("Idade", age ?? "-", player.birthDate ? formatCompactDate(player.birthDate) : "nascimento nao informado", "cake")}
+      ${renderTeamDetailStat("Vinculos", affiliations.length, affiliations.length === 1 ? "equipe cadastrada" : "equipes cadastradas", "groups")}
+      ${renderTeamDetailStat("Metricas", playerMetrics.length, `${matchMetricGroups.length} partidas com estatisticas`, "analytics")}
+      ${renderTeamDetailStat("Gols", goals ?? "-", assists !== null ? `${assists} assistencias` : "assistencias indisponiveis", "sports_soccer")}
+      ${renderTeamDetailStat("Nota media", averageRating ?? "-", "quando a API informar rating", "star")}
+    </section>
+
+    <div class="team-detail-grid player-detail-grid">
+      ${renderPlayerAffiliationsSection(affiliations)}
+      ${renderPlayerMetricSummarySection(playerMetrics)}
+      ${renderPlayerMatchMetricsSection(matchMetricGroups)}
+    </div>
+  `;
+}
+
+function getPlayerAffiliations(player) {
+  const identityKey = buildPlayerIdentityKey(player);
+  return state.lookups.players
+    .filter((item) => buildPlayerIdentityKey(item) === identityKey)
+    .sort((left, right) => String(resolveTeamName(left.teamId)).localeCompare(String(resolveTeamName(right.teamId))));
+}
+
+function getPlayerMetrics(player) {
+  const playerIds = new Set(getPlayerAffiliations(player).map((item) => String(item.id)));
+  return state.lookups.metrics
+    .filter((metric) => metric.playerId && playerIds.has(String(metric.playerId)))
+    .sort((left, right) => toTimestamp(right.recordedAtUtc) - toTimestamp(left.recordedAtUtc));
+}
+
+function getPlayerMetricTotal(metrics, names) {
+  const normalizedNames = names.map((name) => name.toLowerCase());
+  const total = metrics
+    .filter((metric) => normalizedNames.some((name) => String(metric.name).toLowerCase().includes(name)))
+    .reduce((sum, metric) => sum + (Number(metric.value) || 0), 0);
+
+  return total > 0 ? formatMetricNumber(total) : null;
+}
+
+function getPlayerMetricAverage(metrics, names) {
+  const normalizedNames = names.map((name) => name.toLowerCase());
+  const values = metrics
+    .filter((metric) => normalizedNames.some((name) => String(metric.name).toLowerCase().includes(name)))
+    .map((metric) => Number(metric.value))
+    .filter((value) => Number.isFinite(value));
+
+  if (!values.length) {
+    return null;
+  }
+
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return formatMetricNumber(average);
+}
+
+function renderPlayerAffiliationsSection(affiliations) {
+  return `
+    <section class="team-detail-panel">
+      <header class="team-detail-panel-header">
+        <div>
+          <span class="team-detail-eyebrow">Vinculos</span>
+          <h3>Equipes do jogador</h3>
+          <p>Clubes ou selecoes associados ao mesmo atleta.</p>
+        </div>
+        <span class="team-detail-count">${affiliations.length}</span>
+      </header>
+      <div class="player-affiliation-list">
+        ${affiliations.map((entry) => {
+          const teamName = entry.teamName || resolveTeamName(entry.teamId) || "Equipe nao encontrada";
+          return `
+            <article class="player-detail-affiliation">
+              <button type="button" data-team-detail-id="${escapeHtml(String(entry.teamId ?? ""))}">
+                <span class="material-symbols-outlined" aria-hidden="true">shield</span>
+                <strong>${escapeHtml(teamName)}</strong>
+              </button>
+              <span>${escapeHtml(entry.position || "Posicao nao informada")}</span>
+              <small>${escapeHtml(entry.shirtNumber ? `Camisa ${entry.shirtNumber}` : "Sem numero cadastrado")}</small>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    </section>
+  `;
+}
+
+function renderPlayerMetricSummarySection(metrics) {
+  const groups = Array.from(metrics.reduce((map, metric) => {
+    const key = String(metric.name || "Metrica").trim() || "Metrica";
+    if (!map.has(key)) {
+      map.set(key, []);
+    }
+    map.get(key).push(metric);
+    return map;
+  }, new Map()).entries())
+    .map(([name, entries]) => {
+      const ordered = entries.sort((left, right) => toTimestamp(right.recordedAtUtc) - toTimestamp(left.recordedAtUtc));
+      const values = ordered.map((metric) => Number(metric.value)).filter((value) => Number.isFinite(value));
+      const average = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+      return { name, entries: ordered, latest: ordered[0], average };
+    })
+    .sort((left, right) => right.entries.length - left.entries.length || left.name.localeCompare(right.name));
+
+  return `
+    <section class="team-detail-panel">
+      <header class="team-detail-panel-header">
+        <div>
+          <span class="team-detail-eyebrow">Estatisticas</span>
+          <h3>Resumo de metricas</h3>
+          <p>Ultimos valores e medias ja salvos para este jogador.</p>
+        </div>
+        <span class="team-detail-count">${groups.length}</span>
+      </header>
+      ${groups.length
+        ? `<div class="player-metric-list">${groups.slice(0, 12).map((group) => `
+            <article class="player-metric-row">
+              <div>
+                <strong>${escapeHtml(group.name)}</strong>
+                <span>${escapeHtml(`${group.entries.length} registro${group.entries.length === 1 ? "" : "s"}`)}</span>
+              </div>
+              <div>
+                <span>Ultimo: ${escapeHtml(formatMetricValue(group.latest))}</span>
+                <small>Media: ${escapeHtml(group.average === null ? "-" : `${formatMetricNumber(group.average)} ${group.latest.unit || ""}`.trim())}</small>
+              </div>
+            </article>
+          `).join("")}</div>`
+        : `
+          <div class="team-match-empty">
+            <span class="material-symbols-outlined" aria-hidden="true">bar_chart_off</span>
+            <p>Nenhuma metrica foi importada ou cadastrada para este jogador.</p>
+          </div>
+        `}
+    </section>
+  `;
+}
+
+function getPlayerMatchMetricGroups(metrics) {
+  return Array.from(metrics
+    .filter((metric) => metric.matchId)
+    .reduce((map, metric) => {
+      const key = String(metric.matchId);
+      if (!map.has(key)) {
+        map.set(key, []);
+      }
+      map.get(key).push(metric);
+      return map;
+    }, new Map()).entries())
+    .map(([matchId, entries]) => ({
+      match: state.lookups.matches.find((match) => String(match.id) === matchId),
+      entries: entries.sort((left, right) => String(left.name).localeCompare(String(right.name)))
+    }))
+    .sort((left, right) => toTimestamp(right.match?.matchDateUtc) - toTimestamp(left.match?.matchDateUtc));
+}
+
+function renderPlayerMatchMetricsSection(groups) {
+  return `
+    <section class="team-detail-panel player-detail-wide-panel">
+      <header class="team-detail-panel-header">
+        <div>
+          <span class="team-detail-eyebrow">Partidas</span>
+          <h3>Metricas por partida</h3>
+          <p>Indicadores vinculados a jogos especificos.</p>
+        </div>
+        <span class="team-detail-count">${groups.length}</span>
+      </header>
+      ${groups.length
+        ? `<div class="player-match-metric-list">${groups.slice(0, 8).map(({ match, entries }) => `
+            <article class="player-match-metric-card">
+              <div class="team-match-meta">
+                <span>${escapeHtml(match ? formatDateTime(match.matchDateUtc) : "Partida nao encontrada")}</span>
+                ${match?.competition ? `<span>${escapeHtml(match.competition)}</span>` : ""}
+                ${match ? `<span>${escapeHtml(resolveMatchLabel(match.id) || getMatchScore(match))}</span>` : ""}
+              </div>
+              <div class="player-match-metric-values">
+                ${entries.map((metric) => `
+                  <span>
+                    <strong>${escapeHtml(metric.name)}</strong>
+                    ${escapeHtml(formatMetricValue(metric))}
+                  </span>
+                `).join("")}
+              </div>
+            </article>
+          `).join("")}</div>`
+        : `
+          <div class="team-match-empty">
+            <span class="material-symbols-outlined" aria-hidden="true">sports_score</span>
+            <p>Nenhuma metrica por partida foi salva para este jogador.</p>
+          </div>
+        `}
+    </section>
   `;
 }
 
@@ -5319,7 +5630,7 @@ function getBracketRoundTone(index, totalRounds) {
 }
 
 function isAuthenticated() {
-  return Boolean(state.token && state.user);
+  return Boolean(state.user);
 }
 
 function isAdmin() {

@@ -136,8 +136,8 @@ public sealed class SofaScorePlayerEnrichmentService(
         TeamSeed team,
         CancellationToken cancellationToken)
     {
-        var normalizedTeamName = NormalizeTeamName(team.Name);
-        var cacheKey = $"rapidapi:sofascore:team-search:{normalizedTeamName}";
+        var normalizedTeamName = SofaScoreTeamNameMatcher.NormalizeName(team.Name);
+        var cacheKey = $"rapidapi:sofascore:team-search:{SofaScoreTeamNameMatcher.NormalizeCacheKey(team.Name)}";
         var searchUri = new Uri(
             baseUri,
             $"search?q={Uri.EscapeDataString(team.Name.Trim())}&type=all&page=0");
@@ -151,10 +151,7 @@ public sealed class SofaScorePlayerEnrichmentService(
         var candidates = ReadTeamCandidates(document.RootElement)
             .Where(candidate =>
                 candidate.Id > 0 &&
-                string.Equals(
-                    NormalizeTeamName(candidate.Name),
-                    normalizedTeamName,
-                    StringComparison.Ordinal) &&
+                SofaScoreTeamNameMatcher.IsMatch(candidate.Name, normalizedTeamName) &&
                 (string.IsNullOrWhiteSpace(candidate.Gender) ||
                  string.Equals(candidate.Gender, "M", StringComparison.OrdinalIgnoreCase)) &&
                 (string.IsNullOrWhiteSpace(candidate.Sport) ||
@@ -464,22 +461,6 @@ public sealed class SofaScorePlayerEnrichmentService(
 
         result = default;
         return false;
-    }
-
-    private static string NormalizeTeamName(string? value)
-    {
-        var normalized = NormalizeText(value);
-        var suffixes = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "afc", "cf", "fc", "sc"
-        };
-        var parts = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        while (parts.Count > 1 && suffixes.Contains(parts[^1]))
-        {
-            parts.RemoveAt(parts.Count - 1);
-        }
-
-        return string.Join(' ', parts);
     }
 
     private static string NormalizeText(string? value)

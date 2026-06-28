@@ -235,9 +235,9 @@ public sealed class SofaScoreMetricDataService(
         RequestUsage usage,
         CancellationToken cancellationToken)
     {
-        var normalizedTeamName = NormalizeTeamName(request.TeamName);
+        var normalizedTeamName = SofaScoreTeamNameMatcher.NormalizeName(request.TeamName);
         var json = await GetCachedOrFetchJsonAsync(
-            $"rapidapi:sofascore:team-search:{normalizedTeamName}",
+            $"rapidapi:sofascore:team-search:{SofaScoreTeamNameMatcher.NormalizeCacheKey(request.TeamName)}",
             new Uri(
                 baseUri,
                 $"search?q={Uri.EscapeDataString(request.TeamName.Trim())}&type=all&page=0"),
@@ -250,10 +250,7 @@ public sealed class SofaScoreMetricDataService(
         var candidates = ReadTeamCandidates(document.RootElement)
             .Where(candidate =>
                 candidate.Id > 0 &&
-                string.Equals(
-                    NormalizeTeamName(candidate.Name),
-                    normalizedTeamName,
-                    StringComparison.Ordinal) &&
+                SofaScoreTeamNameMatcher.IsMatch(candidate.Name, normalizedTeamName) &&
                 (string.IsNullOrWhiteSpace(candidate.Gender) ||
                  string.Equals(candidate.Gender, "M", StringComparison.OrdinalIgnoreCase)) &&
                 (string.IsNullOrWhiteSpace(candidate.Sport) ||
@@ -263,10 +260,14 @@ public sealed class SofaScoreMetricDataService(
         if (candidates.Count > 1 && !string.IsNullOrWhiteSpace(request.TeamCountry))
         {
             var country = NormalizeText(request.TeamCountry);
-            candidates = candidates
+            var countryMatches = candidates
                 .Where(candidate =>
                     string.Equals(NormalizeText(candidate.Country), country, StringComparison.Ordinal))
                 .ToList();
+            if (countryMatches.Count > 0)
+            {
+                candidates = countryMatches;
+            }
         }
 
         return candidates.Count == 1 ? candidates[0].Id : null;
@@ -311,7 +312,16 @@ public sealed class SofaScoreMetricDataService(
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
         usage.RequestsMade++;
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogWarning(
+                "RapidAPI SofaScore request failed with status {StatusCode} for {Path}.",
+                (int)response.StatusCode,
+                requestUri.AbsolutePath);
+            throw new ExternalProviderException(
+                $"RapidAPI SofaScore returned {(int)response.StatusCode} for {requestUri.AbsolutePath}. Check quota, plan access and RapidApi host/base URL.");
+        }
+
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
         using var __ = JsonDocument.Parse(json);
         await SaveCacheAsync(cacheKey, json, cacheDurationMinutes, cancellationToken);
@@ -997,22 +1007,6 @@ public sealed class SofaScoreMetricDataService(
 
         result = default;
         return false;
-    }
-
-    private static string NormalizeTeamName(string? value)
-    {
-        var normalized = NormalizeText(value);
-        var suffixes = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "afc", "cf", "fc", "sc"
-        };
-        var parts = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        while (parts.Count > 1 && suffixes.Contains(parts[^1]))
-        {
-            parts.RemoveAt(parts.Count - 1);
-        }
-
-        return string.Join(' ', parts);
     }
 
     private static string NormalizeText(string? value)

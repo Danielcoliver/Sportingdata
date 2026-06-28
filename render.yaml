@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: sportingdata-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Jwt__Issuer
+        value: sportingdata-api
+      - key: Jwt__Audience
+        value: sportingdata-client
+      - key: Jwt__SecretKey
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sportingdata-postgres
+          property: connectionString
+      - key: DemoAdministrator__Enabled
+        value: true
+      - key: DemoAdministrator__FullName
+        value: SportingData Admin
+      - key: DemoAdministrator__Email
+        sync: false
+      - key: DemoAdministrator__Password
+        sync: false
+
+databases:
+  - name: sportingdata-postgres
+    plan: free
+    databaseName: sportingdata
+    user: sportingdata

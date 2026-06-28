@@ -1,4 +1,5 @@
 using SportingData.Domain.Enums;
+using System.Text.Json.Serialization;
 
 namespace SportingData.Application.Models;
 
@@ -8,6 +9,8 @@ public sealed class AuthResponse
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public UserRole Role { get; set; }
+
+    [JsonIgnore]
     public string Token { get; set; } = string.Empty;
 }
 

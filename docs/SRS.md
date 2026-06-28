@@ -8,7 +8,7 @@ O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das pr
 
 ## 3. Requisitos funcionais
 - `RF01`: permitir cadastro de usuarios com nome, e-mail, senha e papel, exceto criacao publica de administradores.
-- `RF02`: permitir login com emissao de token JWT.
+- `RF02`: permitir login com sessao baseada em JWT transportado por cookie `HttpOnly`.
 - `RF03`: permitir criar, listar, detalhar, atualizar e arquivar equipes.
 - `RF04`: permitir criar, listar, detalhar, atualizar e arquivar jogadores.
 - `RF05`: permitir criar, listar, detalhar, atualizar e arquivar partidas.
@@ -29,7 +29,7 @@ O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das pr
 - `RNF02`: a persistencia deve usar PostgreSQL com ORM `Entity Framework Core`.
 - `RNF03`: o banco deve poder ser executado localmente com Docker.
 - `RNF04`: senhas nao devem ser armazenadas em texto puro.
-- `RNF05`: a API deve utilizar autenticacao baseada em JWT.
+- `RNF05`: a API deve utilizar autenticacao baseada em JWT, sem expor o token ao JavaScript do frontend.
 - `RNF06`: a arquitetura deve ser modular, separando API, aplicacao, dominio e infraestrutura.
 - `RNF07`: a API deve ser de facil entendimento e estar documentada.
 - `RNF08`: o codigo deve seguir boas praticas de Clean Code e nomes consistentes.
@@ -61,5 +61,5 @@ O sistema fornece autenticacao segura, armazenamento de credenciais, CRUD das pr
 ## 7. Restricoes
 - O frontend e uma interface demonstrativa sem framework e sem persistencia de historico de importacao.
 - A importacao e disparada manualmente; nao existe agendamento automatico nesta entrega.
-- O armazenamento de JWT no navegador e aceito apenas para a demonstracao academica local.
+- A sessao do navegador deve usar cookie `HttpOnly`; armazenamento de JWT em `localStorage` ou `sessionStorage` nao e permitido.
 - Comparacoes dedicadas entre jogadores e equipes permanecem fora desta entrega.

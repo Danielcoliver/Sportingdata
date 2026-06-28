@@ -98,7 +98,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <link rel="stylesheet" href="/styles.css?v=20260612-simulator-ui-2">
+    <link rel="stylesheet" href="/styles.css?v=20260616-player-detail">
 </head>
 <body class="bg-background text-on-background font-body overflow-hidden">
   <section id="auth-view" class="min-h-screen flex items-center justify-center p-gutter relative overflow-hidden">
@@ -125,7 +125,7 @@
       <div class="auth-card bg-surface-container border border-outline-variant p-xl rounded-lg relative overflow-hidden">
         <div class="auth-card-heading">
           <span>Acesse sua área</span>
-          <p>Use a conta de demonstração ou crie um perfil de consulta.</p>
+          <p>Entre com suas credenciais ou crie um perfil de consulta.</p>
         </div>
         <div class="auth-tabs mb-lg">
           <button type="button" class="tab-button is-active" data-auth-panel="login-panel">Entrar</button>
@@ -136,24 +136,22 @@
           <form id="login-form" class="space-y-lg">
             <div class="space-y-xs">
               <label class="font-label text-sm text-on-surface-variant block" for="login-email">E-mail</label>
-              <input class="stitch-input" id="login-email" type="email" value="admin@sportingdata.local" required>
+              <input class="stitch-input" id="login-email" type="email" autocomplete="username" placeholder="seu@email.com" required>
             </div>
             <div class="space-y-xs">
               <div class="flex justify-between items-center">
                 <label class="font-label text-sm text-on-surface-variant block" for="login-password">Senha</label>
-                <span class="font-label text-[11px] uppercase tracking-widest text-secondary">Conta local</span>
               </div>
-              <input class="stitch-input" id="login-password" type="password" value="SportingData123!" required>
+              <input class="stitch-input" id="login-password" type="password" autocomplete="current-password" placeholder="Sua senha" required>
             </div>
             <div class="flex items-center gap-sm">
-              <input class="w-4 h-4 rounded border-outline-variant bg-surface-container-low text-secondary focus:ring-secondary focus:ring-offset-surface-container" id="remember-session" type="checkbox" checked>
+              <input class="w-4 h-4 rounded border-outline-variant bg-surface-container-low text-secondary focus:ring-secondary focus:ring-offset-surface-container" id="remember-session" type="checkbox">
               <label class="text-body-sm text-on-surface-variant cursor-pointer" for="remember-session">Manter esta sessão no navegador</label>
             </div>
             <button class="stitch-primary-action w-full" type="submit">
               Entrar
               <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
             </button>
-            <code>admin@sportingdata.local / SportingData123!</code>
           </form>
         </div>
 
@@ -508,6 +506,12 @@
         <section id="team-detail-screen" class="screen space-y-xl">
           <div id="team-detail-content" class="team-detail-empty" aria-live="polite">
             Selecione uma equipe para abrir sua página.
+          </div>
+        </section>
+
+        <section id="player-detail-screen" class="screen space-y-xl">
+          <div id="player-detail-content" class="team-detail-empty" aria-live="polite">
+            Selecione um jogador para abrir sua pagina.
           </div>
         </section>
 
@@ -1027,6 +1031,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/pt.js"></script>
-    <script src="/app.js?v=20260615-team-code-fix"></script>
+    <script src="/app.js?v=20260616-player-detail"></script>
 </body>
 </html>

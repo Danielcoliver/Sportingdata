@@ -1,8 +1,16 @@
 using System.Reflection;
+using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using SportingData.Api.Controllers;
 using SportingData.Api.Middleware;
 using SportingData.Api.Security;
@@ -59,6 +67,89 @@ public sealed class ServiceTests
             Email = "coach@sportingdata.local",
             Password = "WrongPass1!"
         }));
+    }
+
+    [Fact]
+    public void AuthResponse_ShouldNotSerializeToken()
+    {
+        var json = JsonSerializer.Serialize(new AuthResponse
+        {
+            UserId = Guid.NewGuid(),
+            FullName = "Ana Analyst",
+            Email = "ana@sportingdata.local",
+            Role = UserRole.Analyst,
+            Token = "sensitive-token"
+        });
+
+        Assert.DoesNotContain("sensitive-token", json);
+        Assert.DoesNotContain("Token", json);
+    }
+
+    [Fact]
+    public async Task AuthController_Login_ShouldSetSecureHttpOnlySessionCookie()
+    {
+        var controller = new AuthController(
+            new FakeAuthService(new AuthResponse
+            {
+                UserId = Guid.NewGuid(),
+                FullName = "Ana Analyst",
+                Email = "ana@sportingdata.local",
+                Role = UserRole.Analyst,
+                Token = "token-for-cookie"
+            }),
+            Options.Create(new JwtOptions { ExpirationMinutes = 120 }),
+            new FakeWebHostEnvironment(Environments.Production));
+        var httpContext = new DefaultHttpContext();
+        controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var response = await controller.Login(new LoginRequest
+        {
+            Email = "ana@sportingdata.local",
+            Password = "SportingData123!",
+            RememberSession = true
+        }, CancellationToken.None);
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var payload = Assert.IsType<AuthResponse>(ok.Value);
+        var serializedPayload = JsonSerializer.Serialize(payload);
+        var setCookie = httpContext.Response.Headers.SetCookie.ToString();
+
+        Assert.DoesNotContain("token-for-cookie", serializedPayload);
+        Assert.Contains($"{AuthCookies.Session}=token-for-cookie", setCookie);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("max-age", setCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AuthController_Session_ShouldReturnUserFromClaims()
+    {
+        var userId = Guid.NewGuid();
+        var controller = new AuthController(
+            new FakeAuthService(new AuthResponse()),
+            Options.Create(new JwtOptions { ExpirationMinutes = 120 }),
+            new FakeWebHostEnvironment(Environments.Production));
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
+                new Claim(JwtRegisteredClaimNames.Email, "ana@sportingdata.local"),
+                new Claim(ClaimTypes.Name, "Ana Analyst"),
+                new Claim(ClaimTypes.Role, UserRole.Analyst.ToString())
+            ], "Bearer"))
+        };
+        controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var response = controller.Session();
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var payload = Assert.IsType<AuthResponse>(ok.Value);
+        Assert.Equal(userId, payload.UserId);
+        Assert.Equal("ana@sportingdata.local", payload.Email);
+        Assert.Equal("Ana Analyst", payload.FullName);
+        Assert.Equal(UserRole.Analyst, payload.Role);
     }
 
     [Fact]
@@ -857,6 +948,25 @@ public sealed class ServiceTests
     private sealed class FakeJwtTokenService : IJwtTokenService
     {
         public string GenerateToken(User user) => $"token-for-{user.Email}";
+    }
+
+    private sealed class FakeAuthService(AuthResponse response) : IAuthService
+    {
+        public Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(response);
+
+        public Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(response);
+    }
+
+    private sealed class FakeWebHostEnvironment(string environmentName) : IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "SportingData.Api.Tests";
+        public string WebRootPath { get; set; } = string.Empty;
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public string ContentRootPath { get; set; } = string.Empty;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private sealed class FakeExternalSportsDataService(ExternalImportPayload payload) : IExternalSportsDataService
